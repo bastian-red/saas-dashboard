@@ -133,7 +133,13 @@ jobs:
       # Shared runners are noisy neighbours of their own; the local budget
       # (50 ms) is the README's number, this one catches an order-of-magnitude
       # regression. Both are printed in the report.
-      LOADTEST_P99_MS: '150'
+      # Measured on ubuntu-24.04 over eight runs (accept p99, ms): 19, 20, 20,
+      # 22 on a quiet runner, 59, 73, 89 on a busy one, and one 377 when fsync
+      # stalled and 68 of 102 slow batches sat queued behind a stuck commit.
+      # The second write slot per workspace (INGEST_MAX_IN_FLIGHT=2) removes
+      # that queueing; 200 ms is ~2x the worst passing run and still ~10x the
+      # quiet-runner p99, so a real regression fails while runner noise does not.
+      LOADTEST_P99_MS: '200'
     services:
       postgres: *postgres
       redis: *redis

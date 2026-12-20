@@ -8,6 +8,10 @@ export interface IngestConfig {
   port: number;
   /** At most this many events per write transaction (group commit). */
   flushRows: number;
+  /** At most this many concurrent write transactions per workspace. */
+  maxInFlight: number;
+  /** Size of the PostgreSQL connection pool. */
+  poolMax: number;
   version: string;
 }
 
@@ -41,6 +45,8 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): IngestConfig {
     redisUrl,
     port: int('INGEST_PORT', env.INGEST_PORT, 4200, 1, 65535),
     flushRows: int('INGEST_FLUSH_ROWS', env.INGEST_FLUSH_ROWS, 1000, 1, 20_000),
+    maxInFlight: int('INGEST_MAX_IN_FLIGHT', env.INGEST_MAX_IN_FLIGHT, 2, 1, 8),
+    poolMax: int('INGEST_PG_POOL_MAX', env.INGEST_PG_POOL_MAX, 20, 2, 200),
     version: env.APP_VERSION?.trim() || 'dev',
   };
 }

@@ -5,7 +5,7 @@
 # scripts/loadtest.mjs (read its header for the two measurements).
 #
 #   ./scripts/loadtest.sh                       # local budget: accept p99 < 50 ms
-#   LOADTEST_P99_MS=150 ./scripts/loadtest.sh   # CI budget (shared runners are noisy)
+#   LOADTEST_P99_MS=200 ./scripts/loadtest.sh   # CI budget (shared runners are noisy)
 #
 # Its own database (saas_load) and Redis database (2), so it never touches
 # what `pnpm dev` or the integration lane use. The per-workspace rate limits

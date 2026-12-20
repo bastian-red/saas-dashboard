@@ -7,14 +7,27 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 /**
  * Group-committed, durable writes.
  *
- * A workspace's writes go out in ONE transaction at a time: set the tenant
- * context, insert everything with ON CONFLICT DO NOTHING, commit. When no
- * write is running for the workspace, a request's events are written at once
+ * A workspace's writes go out in at most `maxInFlight` transactions at a time
+ * (default 2): set the tenant context, insert everything with ON CONFLICT DO
+ * NOTHING, commit. When a slot is free, a request's events are written at once
  * (after one microtask, so requests that arrived in the same tick share it);
- * while one is running, everything that arrives waits and goes out together
+ * while every slot is busy, everything that arrives waits and goes out together
  * in the next transaction, up to `flushRows` per transaction. Every request
  * is answered with its own share of the result only after the commit, so
  * `202 Accepted` means the events are on disk.
+ *
+ * Why more than one slot: with a single transaction per workspace, a slow
+ * COMMIT (an fsync stall on a shared CI disk) made every request behind it wait
+ * for the whole commit before its own write even started. The CI load test saw
+ * 102 batches over 200 ms, 68 of them spent queued behind the previous write.
+ * A second slot lets the next batch insert and commit while the first is still
+ * flushing, so one stall costs one batch, not the queue. Two is enough to hide
+ * a single stall without turning group commit into one transaction per request.
+ *
+ * Concurrent transactions for one workspace stay correct: rows are independent
+ * (no ordering contract), and when two batches carry the same client id, the
+ * unique index makes the second ON CONFLICT insert wait for the first to commit
+ * and then skip the row, so exactly one request reports it as new.
  *
  * Group commit rather than a timer: an idle workspace pays no waiting at all,
  * and a busy one batches exactly as much as arrived during the previous write.
@@ -61,8 +74,8 @@ interface Waiter {
 
 interface Lane {
   waiting: Waiter[];
-  /** The write in progress for this workspace, if any. */
-  running: Promise<void> | null;
+  /** Write loops in progress for this workspace (at most maxInFlight). */
+  running: Set<Promise<void>>;
 }
 
 export class BatchWriter {
@@ -72,30 +85,36 @@ export class BatchWriter {
     private readonly pool: Pool,
     /** At most this many events in one transaction; the rest go in the next. */
     private readonly flushRows: number,
-  ) {}
+    /** At most this many concurrent transactions per workspace. */
+    private readonly maxInFlight = 2,
+  ) {
+    if (!Number.isInteger(maxInFlight) || maxInFlight < 1) {
+      throw new RangeError(`maxInFlight must be a positive integer, got ${String(maxInFlight)}`);
+    }
+  }
 
   /** Resolves with how many of `rows` were new (the rest were retries). */
   write(tenantId: string, rows: Row[]): Promise<WriteResult> {
     return new Promise((resolve, reject) => {
       let lane = this.lanes.get(tenantId);
       if (lane === undefined) {
-        lane = { waiting: [], running: null };
+        lane = { waiting: [], running: new Set() };
         this.lanes.set(tenantId, lane);
       }
       lane.waiting.push({ rows, queuedAt: performance.now(), resolve, reject });
-      if (lane.running === null) this.start(tenantId, lane);
+      if (lane.running.size < this.maxInFlight) this.start(tenantId, lane);
     });
   }
 
   /** Wait until every workspace's queue is written (graceful shutdown). */
   async flushAll(): Promise<void> {
-    while ([...this.lanes.values()].some((l) => l.running !== null)) {
-      await Promise.all([...this.lanes.values()].map((l) => l.running));
+    while (this.lanes.size > 0) {
+      await Promise.all([...this.lanes.values()].flatMap((l) => [...l.running]));
     }
   }
 
   private start(tenantId: string, lane: Lane): void {
-    lane.running = (async () => {
+    const loop = (async () => {
       // One microtask: requests parsed in the same tick join this transaction.
       await Promise.resolve();
       while (lane.waiting.length > 0) {
@@ -111,9 +130,13 @@ export class BatchWriter {
         }
         await this.flush(tenantId, take);
       }
-      lane.running = null;
-      this.lanes.delete(tenantId);
     })();
+    lane.running.add(loop);
+    void loop.finally(() => {
+      lane.running.delete(loop);
+      // A new loop may have started meanwhile; only an idle, empty lane goes.
+      if (lane.running.size === 0 && lane.waiting.length === 0) this.lanes.delete(tenantId);
+    });
   }
 
   private async flush(tenantId: string, waiters: Waiter[]): Promise<void> {
