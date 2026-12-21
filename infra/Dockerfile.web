@@ -3,7 +3,7 @@
 # @saas/web (Next.js 16, output: 'standalone'). Build from the REPO ROOT:
 #   docker build -f infra/Dockerfile.web -t saas-web .
 
-FROM node:20-bookworm-slim AS base
+FROM node:24-bookworm-slim AS base
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /repo
 
@@ -30,7 +30,7 @@ RUN test -f apps/web/.next/standalone/apps/web/server.js || \
   (echo "build: expected apps/web/.next/standalone/apps/web/server.js. Found:" >&2 \
    && find apps/web/.next/standalone -maxdepth 3 >&2 && exit 1)
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 RUN groupadd --gid 1001 app \
   && useradd --uid 1001 --gid app --shell /usr/sbin/nologin --no-create-home app
 WORKDIR /app

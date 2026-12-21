@@ -190,7 +190,7 @@ over every route in both schemes, a branded tenant included, with zero violation
 
 ## Running it
 
-Requirements: Node 20, pnpm 9, Docker.
+Requirements: Node 24, pnpm 9, Docker.
 
 ```bash
 git clone https://github.com/bastian-red/saas-dashboard.git

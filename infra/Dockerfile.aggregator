@@ -3,7 +3,7 @@
 # services/aggregator, multi-stage. Build from the REPO ROOT:
 #   docker build -f infra/Dockerfile.aggregator -t saas-aggregator .
 
-FROM node:20-bookworm-slim AS base
+FROM node:24-bookworm-slim AS base
 RUN corepack enable && corepack prepare pnpm@9.15.0 --activate
 WORKDIR /repo
 
@@ -23,7 +23,7 @@ RUN pnpm --filter @saas/aggregator deploy --prod /prod/aggregator
 RUN test -f /prod/aggregator/dist/main.js || \
   (echo "prod-deps: /prod/aggregator/dist/main.js is missing after pnpm deploy." >&2 && exit 1)
 
-FROM node:20-bookworm-slim AS runtime
+FROM node:24-bookworm-slim AS runtime
 RUN groupadd --gid 1001 app \
   && useradd --uid 1001 --gid app --shell /usr/sbin/nologin --no-create-home app
 WORKDIR /app
