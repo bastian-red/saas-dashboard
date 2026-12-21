@@ -34,12 +34,15 @@ export default async function WorkspaceLayout({
       <aside className="rail">
         <Brand href="/" />
         <details className="switcher">
-          <summary aria-label={`Workspace: ${workspace.name}. Switch workspace`}>
+          {/* Named by its own text plus hidden words, not aria-label: the role and
+              plan are visible, and WCAG 2.5.3 wants visible text in the name. */}
+          <summary>
+            <span className="visually-hidden">Workspace: </span>
             <span className="ws-mark" aria-hidden="true">
               {monogram}
             </span>
             <span className="switcher-name">
-              <strong>{workspace.name}</strong>
+              <strong>{workspace.name}</strong>{' '}
               <span>
                 {workspace.role} · {workspace.plan}
               </span>
@@ -47,6 +50,7 @@ export default async function WorkspaceLayout({
             <span className="switcher-caret" aria-hidden="true">
               ▾
             </span>
+            <span className="visually-hidden">. Switch workspace</span>
           </summary>
           <ul className="switcher-menu">
             {all.map((w) => (
