@@ -361,7 +361,7 @@ importers:
         specifier: ^5.12.10
         version: 5.12.10
       ioredis:
-        specifier: ^5.4.1
+        specifier: ^5.4.2
         version: 5.11.1
       pg:
         specifier: ^8.13.1
