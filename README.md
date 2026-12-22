@@ -102,16 +102,23 @@ stored once and its quota refunded.
 on the same machine). Open-loop: requests leave on schedule whether or not earlier ones answered,
 so a slow server shows up as latency instead of quietly lowering the offered rate.
 
-|                                                                                                   | Result                                              | Budget      |
-| ------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------- |
-| Throughput, 4 Business workspaces x 500 events/s for 20 s                                         | 2,003 events/s, 40,000 of 40,000 accepted           | 2,000/s     |
-| Accept latency (25-event batches)                                                                 | p50 19.1 ms, p99 38.7 ms                            | p99 < 50 ms |
-| Stored rows vs accepted events, per workspace                                                     | equal; 0 lost                                       | 0           |
-| Quiet workspace p99, alone vs beside a Free workspace flooding at 10x its rate (720 samples each) | 16.7 ms vs 13.6 ms; flood: 67 of 96 batches refused | within 20%  |
+|                                                                                                                         | Result                                              | Budget                                    |
+| ----------------------------------------------------------------------------------------------------------------------- | --------------------------------------------------- | ----------------------------------------- |
+| Throughput, 4 Business workspaces x 500 events/s for 20 s                                                               | 2,004 events/s, 40,000 of 40,000 accepted           | 2,000/s                                   |
+| Accept latency (25-event batches)                                                                                       | p50 14.0 ms, p99 28.9 ms                            | p99 < 50 ms                               |
+| Stored rows vs accepted events, per workspace                                                                           | equal; 0 lost                                       | 0                                         |
+| Quiet workspace p99, alone vs beside a Free workspace flooding at 10x its rate (3 interleaved rounds, 720 samples each) | 11.3 ms vs 12.7 ms; flood: 61 of 96 batches refused | within 20%, 2 ms or the worst round alone |
 
 The load lane found two real bugs on its first run, and both are now held by tests: the rate limit
 charged per _request_ (a Free workspace could send 10,000 events/s), and a 50 ms flush timer put a
 50 ms floor under every request (p50 was 72 ms).
+
+Shared CI runners stall their disk for seconds at a time (the same commit has measured a p99 of
+17 ms on one runner and 377 ms on the next), so both latency gates are shaped to need a stall
+everywhere before they fail: a throughput window that misses the budget is followed by one more and
+the better one is judged, and the noisy-neighbour phases alternate in short rounds so both sample
+the same disk. A code regression slows every window and still fails. Zero loss is checked on every
+window and never retried.
 
 ## Dashboards: lanes on one time axis
 
