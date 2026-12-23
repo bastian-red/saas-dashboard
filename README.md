@@ -283,6 +283,11 @@ three services through Render's.
 | PostgreSQL 16                                        | Neon free (us-east-2), pooled endpoint for the services, direct for migrations | `saas_app` verified on Neon: `NOBYPASSRLS`, 18 tables `FORCE`d, zero rows without a tenant |
 | Redis                                                | Upstash free (us-east-2), TLS                                                  |                                                                                            |
 
+To host your own copy, [`render.yaml`](render.yaml) is a Render Blueprint of the three services: it
+asks for the secrets and wires the rest. The web app needs a Vercel project with its root directory
+set to `apps/web`, which picks up [`apps/web/vercel.json`](apps/web/vercel.json), plus
+`API_BASE_URL`, `APP_BASE_URL`, `AUTH_URL`, `INGEST_PUBLIC_URL` and the API's `AUTH_SECRET`.
+
 What a public deployment changes, and the mechanism that holds each:
 
 - **No published credential works there.** The ingest key and the owners' passwords in

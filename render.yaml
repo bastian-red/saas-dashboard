@@ -1,0 +1,121 @@
+# The hosted demo's three services, as a Render Blueprint. The README's "Hosted
+# demo" section explains the setup; apps/web runs on Vercel (apps/web/vercel.json).
+#
+# This file does nothing until somebody creates a Blueprint from it. The live
+# services were made by hand with these same settings and are not linked to it.
+#
+# `sync: false` means Render asks for the value once and keeps it out of git:
+#   DATABASE_URL   the saas_app role, never the owner; the API refuses any other
+#   REDIS_URL      rediss:// for a hosted Redis
+#   AUTH_SECRET    the same value the web app has on Vercel
+#   APP_BASE_URL   the web app's public URL
+# Run the migrations and the seed first: .github/workflows/demo-reseed.yml.
+
+services:
+  - type: web
+    name: saas-dashboard-api
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./infra/Dockerfile.api
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_VERSION
+        value: 0.1.0
+      - key: PORT
+        value: 4000
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: AUTH_SECRET
+        sync: false
+      - key: APP_BASE_URL
+        sync: false
+      - key: INGEST_PUBLIC_URL
+        fromService:
+          type: web
+          name: saas-dashboard-ingest
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: INGEST_INTERNAL_URL
+        fromService:
+          type: web
+          name: saas-dashboard-ingest
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: AGGREGATOR_INTERNAL_URL
+        fromService:
+          type: web
+          name: saas-dashboard-aggregator
+          envVarKey: RENDER_EXTERNAL_URL
+      - key: BILLING_DRIVER
+        value: mock
+      - key: BILLING_MOCK_SECRET
+        generateValue: true
+      - key: RATE_LIMIT_GLOBAL
+        value: 240
+      - key: RATE_LIMIT_AUTH
+        value: 5
+      - key: RATE_LIMIT_INVITE
+        value: 20
+      # Measured on Render: at 3, req.ip is the address that really connected.
+      - key: TRUST_PROXY_HOPS
+        value: 3
+      # The published read-only login, which no visitor may strand.
+      - key: DEMO_PINNED_USERS
+        value: rui@fieldnote.test
+
+  - type: web
+    name: saas-dashboard-ingest
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./infra/Dockerfile.ingest
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_VERSION
+        value: 0.1.0
+      # PORT tells Render where to route; INGEST_PORT is the one the service reads.
+      - key: PORT
+        value: 4200
+      - key: INGEST_PORT
+        value: 4200
+      - key: DATABASE_URL
+        sync: false
+      - key: REDIS_URL
+        sync: false
+      - key: INGEST_FLUSH_ROWS
+        value: 1000
+
+  - type: web
+    name: saas-dashboard-aggregator
+    runtime: docker
+    plan: free
+    region: ohio
+    branch: main
+    autoDeployTrigger: commit
+    dockerfilePath: ./infra/Dockerfile.aggregator
+    dockerContext: .
+    healthCheckPath: /health
+    envVars:
+      - key: NODE_ENV
+        value: production
+      - key: APP_VERSION
+        value: 0.1.0
+      - key: PORT
+        value: 4300
+      - key: AGGREGATOR_HEALTH_PORT
+        value: 4300
+      - key: DATABASE_URL
+        sync: false
+      - key: AGGREGATOR_INTERVAL_MS
+        value: 2000
