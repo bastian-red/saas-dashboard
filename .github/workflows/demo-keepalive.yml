@@ -1,0 +1,47 @@
+name: Demo keep-alive
+
+# Upstash removes a free Redis database after 14 days without a command. That
+# took the live demo down in December 2026: the API cannot start without Redis.
+# GET /health on the API and on ingest sends a real PING, so asking twice a week
+# keeps the database in use. It is separate from the reseed on purpose: a failed
+# reseed must not also stop this.
+#
+# It also goes red when the demo is down (/health answers 503 and names the
+# failing dependency). GitHub pauses schedules after 60 days without a commit to
+# the repo and emails first; re-enable it from the Actions tab.
+
+on:
+  schedule:
+    - cron: '23 7 * * 2,5'
+  workflow_dispatch:
+
+permissions: {}
+
+jobs:
+  ping:
+    if: github.repository == 'bastian-red/saas-dashboard'
+    runs-on: ubuntu-24.04
+    timeout-minutes: 10
+    strategy:
+      fail-fast: false
+      matrix:
+        service: [saas-dashboard-api-i7r9, saas-dashboard-ingest]
+    steps:
+      - name: Ask for a health report that includes Redis
+        shell: bash
+        env:
+          URL: https://${{ matrix.service }}.onrender.com/health
+        run: |
+          # Free services sleep; the first request wakes them, so allow a few tries.
+          for try in 1 2 3 4; do
+            code=$(curl -sS -m 90 -o body.json -w '%{http_code}' "$URL" || true)
+            if [[ "$code" == 200 ]] &&
+              jq -e '.checks[] | select(.name == "redis" and .status == "ok")' body.json; then
+              exit 0
+            fi
+            echo "try ${try}: HTTP ${code:-none}"
+            [[ -s body.json ]] && head -c 600 body.json
+            sleep 15
+          done
+          echo "::error::${URL} did not report a working Redis"
+          exit 1

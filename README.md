@@ -311,6 +311,9 @@ What a public deployment changes, and the mechanism that holds each:
 - **The data stays current.** The seed anchors 90 days of events to the hour it runs, so
   `.github/workflows/demo-reseed.yml` applies migrations and reseeds every Monday (about 18
   minutes on Neon free, most of it the aggregator's own rollup code).
+- **The free Redis stays in use.** Upstash removes a free database after 14 idle days, and without
+  Redis the API cannot start. `.github/workflows/demo-keepalive.yml` asks both services for
+  `/health`, which sends a real `PING`, twice a week, and goes red when the demo is down.
 
 ## Configuration
 
