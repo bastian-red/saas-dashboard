@@ -107,16 +107,24 @@ export const updateLaneSchema = z
 export const reorderLanesSchema = z.object({ order: z.array(idSchema).min(1).max(30) }).strict();
 
 /** One lane's result, bucketed on the dashboard's shared axis. */
-export const laneResultSchema = z.object({
-  laneId: idSchema,
-  /** Series keys: the breakdown values (top 3 + "Other"), or ["value"]. */
-  series: z.array(z.string()),
-  /** points[i] is the bucket at `buckets[i]`; values[j] belongs to series[j]. */
-  points: z.array(z.array(z.number().nonnegative())),
-  /** For `unique_users`: the estimate's relative standard error, shown with the number. */
-  error: z.number().nonnegative().nullable(),
-  total: z.number().nonnegative(),
-});
+export const laneResultSchema = z
+  .object({
+    laneId: idSchema,
+    /** Series keys: the breakdown values (top 3 + "Other"), or ["value"]. */
+    series: z.array(z.string()),
+    /**
+     * points[i] is the bucket at `buckets[i]`; values[j] belongs to series[j]. A sum can be
+     * below zero: a workspace may send its refunds as negative amounts.
+     */
+    points: z.array(z.array(z.number())),
+    /** For `unique_users`: the estimate's relative standard error, shown with the number. */
+    error: z.number().nonnegative().nullable(),
+    total: z.number(),
+  })
+  .refine((r) => r.error === null || (r.total >= 0 && r.points.flat().every((v) => v >= 0)), {
+    message: 'only a sum can be negative, never a number of people',
+    path: ['points'],
+  });
 
 export const dashboardDataSchema = z.object({
   from: instantSchema,

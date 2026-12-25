@@ -45,7 +45,8 @@ export function normalise(tenantId: string, e: IngestEvent, index: number, now: 
   return {
     ok: true,
     row: {
-      id: e.id ?? randomUUID(),
+      // Lowercase, as Postgres returns it: the writer matches what it stored by text.
+      id: e.id?.toLowerCase() ?? randomUUID(),
       clientId: e.id !== undefined,
       at,
       event: e.event,

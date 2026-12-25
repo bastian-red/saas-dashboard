@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 
-import { laneSpecSchema } from './lanes';
+import { laneResultSchema, laneSpecSchema } from './lanes';
 
 describe('laneSpecSchema', () => {
   it('accepts a breakdown line and fills the defaults', () => {
@@ -37,5 +37,20 @@ describe('laneSpecSchema', () => {
         filters: [{ property: '', op: 'eq', value: '' }],
       }),
     ).toBe('Invalid');
+  });
+});
+
+describe('laneResultSchema', () => {
+  const result = (error: number | null) => ({
+    laneId: 'clane000000000000000000001',
+    series: ['value'],
+    points: [[40], [-90]],
+    error,
+    total: -50,
+  });
+
+  it('accepts a sum below zero, and never a number of people below zero', () => {
+    expect(laneResultSchema.safeParse(result(null)).success).toBe(true);
+    expect(laneResultSchema.safeParse(result(0.02)).success).toBe(false);
   });
 });

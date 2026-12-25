@@ -2,6 +2,9 @@ import type { Pool, PoolClient } from 'pg';
 
 import type { Row } from './normalise';
 
+/** What makes an event the same one: the table's primary key inside a workspace. */
+const keyOf = (r: Pick<Row, 'id' | 'at'>): string => `${r.id} ${String(r.at.getTime())}`;
+
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 
 /**
@@ -146,7 +149,7 @@ export class BatchWriter {
     let t1: number;
     let t2: number;
     let t3: number;
-    let insertedIds: Set<string>;
+    let insertedKeys: Set<string>;
     try {
       client = await this.pool.connect();
       t1 = performance.now();
@@ -168,13 +171,13 @@ export class BatchWriter {
       // speculative insertion ON CONFLICT needs measured at twice the cost of a
       // plain insert (2.2 ms against 1.2 ms for 25 rows).
       const retryable = rows.some((r) => r.clientId);
-      const result = await client.query<{ id: string }>(
+      const result = await client.query<{ id: string; at: Date }>(
         `INSERT INTO events (tenant_id, id, at, event, user_hash, properties)
          SELECT $1::uuid, u.id, u.at, u.event, u.user_hash, u.properties
            FROM unnest($2::uuid[], $3::timestamptz[], $4::text[], $5::bytea[], $6::jsonb[])
                 AS u(id, at, event, user_hash, properties)
          ${retryable ? 'ON CONFLICT DO NOTHING' : ''}
-         RETURNING id`,
+         RETURNING id, at`,
         [
           tenantId,
           rows.map((r) => r.id),
@@ -186,7 +189,7 @@ export class BatchWriter {
       );
       t3 = performance.now();
       await client.query('COMMIT');
-      insertedIds = new Set(result.rows.map((r) => r.id));
+      insertedKeys = new Set(result.rows.map(keyOf));
     } catch (error) {
       await client?.query('ROLLBACK').catch(() => undefined);
       client?.release();
@@ -194,13 +197,13 @@ export class BatchWriter {
       return;
     }
     client.release();
-    // Each stored id is claimed by exactly one waiter: two requests in one flush
-    // carrying the same event id stored one row, and only one of them may report
+    // Each stored event is claimed by exactly one waiter: two requests in one flush
+    // carrying the same event stored one row, and only one of them may report
     // it as new, or the duplicate's quota would never be refunded.
     const t4 = performance.now();
     for (const w of waiters) {
       let inserted = 0;
-      for (const r of w.rows) if (insertedIds.delete(r.id)) inserted += 1;
+      for (const r of w.rows) if (insertedKeys.delete(keyOf(r))) inserted += 1;
       w.resolve({
         inserted,
         timing: {

@@ -31,10 +31,10 @@ export interface Call {
   readonly latest: number;
   /** Median of the same slot in earlier periods. */
   readonly typical: number;
-  /** (latest - typical) / typical, or null when typical is 0. */
+  /** (latest - typical) / |typical|, or null when typical is 0. */
   readonly change: number | null;
   readonly samples: number;
-  /** The steady band, typical +- BAND noise widths (low clamped at 0); null without a baseline. */
+  /** The steady band, typical +- BAND noise widths (low clamped at 0 unless the lane goes below it); null without a baseline. */
   readonly range: { readonly low: number; readonly high: number } | null;
 }
 
@@ -73,7 +73,7 @@ export function rollCall(totals: readonly number[], bucket: 'hour' | 'day'): Cal
   const samples: number[] = [];
   for (let i = index - step; i >= 0; i -= step) samples.push(totals[i]!);
   const typical = median(samples);
-  const change = typical === 0 ? null : (latest - typical) / typical;
+  const change = typical === 0 ? null : (latest - typical) / Math.abs(typical);
   if (samples.length < MIN_SAMPLES) {
     return {
       verdict: 'unknown',
@@ -86,8 +86,10 @@ export function rollCall(totals: readonly number[], bucket: 'hour' | 'day'): Cal
     };
   }
   const mad = median(samples.map((v) => Math.abs(v - typical)));
-  const noise = Math.max(MAD_TO_SD * mad, 0.1 * typical, 1);
-  const low = Math.max(0, typical - BAND * noise);
+  const noise = Math.max(MAD_TO_SD * mad, 0.1 * Math.abs(typical), 1);
+  // Counts stop at zero; a sum with refunds does not, and its band may not either.
+  const floor = latest < 0 || samples.some((v) => v < 0) ? -Infinity : 0;
+  const low = Math.max(floor, typical - BAND * noise);
   const high = typical + BAND * noise;
   const verdict: Verdict = latest > high ? 'up' : latest < low ? 'down' : 'steady';
   return { verdict, index, latest, typical, change, samples: samples.length, range: { low, high } };

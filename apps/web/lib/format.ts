@@ -4,12 +4,21 @@
  * and "1,234" in another is one a reader cannot trust.
  */
 
-const compact = new Intl.NumberFormat('en-US', { notation: 'compact', maximumFractionDigits: 1 });
-const whole = new Intl.NumberFormat('en-US', { maximumFractionDigits: 0 });
+// `signDisplay: 'negative'`: a sum of -0.3 rounds to "0", not to "-0".
+const compact = new Intl.NumberFormat('en-US', {
+  notation: 'compact',
+  maximumFractionDigits: 1,
+  signDisplay: 'negative',
+});
+const whole = new Intl.NumberFormat('en-US', {
+  maximumFractionDigits: 0,
+  signDisplay: 'negative',
+});
 const money = new Intl.NumberFormat('en-US', {
   style: 'currency',
   currency: 'USD',
   maximumFractionDigits: 0,
+  signDisplay: 'negative',
 });
 
 /** Axis ticks and readouts: 940, 1.2K, 3.4M. */

@@ -57,7 +57,7 @@ const send = (key: string, events: unknown[]) =>
     payload: { events },
   });
 
-const ev = (i: number, extra: Record<string, unknown> = {}) => ({
+const ev = <T extends object>(i: number, extra: T = {} as T) => ({
   event: 'Signed up',
   userId: `u${String(i)}`,
   properties: { plan: 'pro' },
@@ -127,6 +127,36 @@ describe('a batch', () => {
     expect((await send(a.key, events)).json()).toMatchObject({ accepted: 0, duplicates: 2 });
     expect(await countAs(a.tenantId)).toBe(2);
     expect(Number(await redis.get(quotaKey(a.tenantId, new Date())))).toBe(2);
+  });
+
+  it('charges for an id in capitals, and knows it again in another letter case', async () => {
+    const a = await workspace();
+    const e = ev(1, {
+      id: randomUUID().replace(/^./u, 'a').toUpperCase(),
+      timestamp: new Date().toISOString(),
+    });
+    expect((await send(a.key, [e])).json()).toMatchObject({ accepted: 1, duplicates: 0 });
+    const retry = { ...e, id: e.id.toLowerCase() };
+    expect((await send(a.key, [retry])).json()).toMatchObject({ accepted: 0, duplicates: 1 });
+    // And both spellings in one batch are one event.
+    const twice = ev(2, { id: randomUUID().replace(/^./u, 'b'), timestamp: e.timestamp });
+    expect(
+      (await send(a.key, [twice, { ...twice, id: twice.id.toUpperCase() }])).json(),
+    ).toMatchObject({ accepted: 1, duplicates: 1 });
+    expect(await countAs(a.tenantId)).toBe(2);
+    expect(Number(await redis.get(quotaKey(a.tenantId, new Date())))).toBe(2);
+  });
+
+  it('charges for every event stored when one id comes with several timestamps', async () => {
+    const a = await workspace();
+    const id = randomUUID();
+    const events = [0, 1, 2].map((i) =>
+      ev(i, { id, timestamp: new Date(Date.now() - i * 1000).toISOString() }),
+    );
+    expect((await send(a.key, events)).json()).toMatchObject({ accepted: 3, duplicates: 0 });
+    expect((await send(a.key, events)).json()).toMatchObject({ accepted: 0, duplicates: 3 });
+    expect(await countAs(a.tenantId)).toBe(3);
+    expect(Number(await redis.get(quotaKey(a.tenantId, new Date())))).toBe(3);
   });
 
   it('with one invalid event stores nothing and charges nothing', async () => {

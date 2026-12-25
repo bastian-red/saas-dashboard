@@ -40,6 +40,17 @@ describe('normalise', () => {
     expect(r.ok && r.row.id).toBe(id);
   });
 
+  it('stores a client id in lowercase, the spelling Postgres gives back', () => {
+    const id = '3B241101-E2BB-4255-8CAF-4136C566A962';
+    const r = normalise(
+      T,
+      { event: 'x', userId: 'u', id, timestamp: NOW.toISOString(), properties: {} },
+      0,
+      NOW,
+    );
+    expect(r.ok && r.row.id).toBe('3b241101-e2bb-4255-8caf-4136c566a962');
+  });
+
   it.each([
     ['8 days old', '2026-10-18T11:59:59.000Z', 'more than 7 days in the past'],
     ['6 minutes ahead', '2026-10-26T12:06:00.000Z', 'more than 5 minutes in the future'],

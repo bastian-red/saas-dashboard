@@ -4,7 +4,7 @@ import {
   areaPath,
   axisTicks,
   bucketAt,
-  laneMax,
+  laneDomain,
   linePath,
   niceMax,
   PLOT_WIDTH,
@@ -12,6 +12,8 @@ import {
   stackedSegments,
   yFor,
 } from './chart';
+
+const upTo = (top: number) => ({ low: 0, top });
 
 describe('the shared axis', () => {
   it('puts bucket i at the same x whatever the lane', () => {
@@ -47,9 +49,9 @@ describe('the y domain', () => {
   });
 
   it('pins zero at the baseline and the top at y 0', () => {
-    expect(yFor(0, 100, 80)).toBe(80);
-    expect(yFor(100, 100, 80)).toBe(0);
-    expect(yFor(-5, 100, 80)).toBe(80);
+    expect(yFor(0, upTo(100), 80)).toBe(80);
+    expect(yFor(100, upTo(100), 80)).toBe(0);
+    expect(yFor(-5, upTo(100), 80)).toBe(80);
   });
 
   it('sizes stacked lanes by the tallest stack, single lanes by the tallest point', () => {
@@ -57,22 +59,35 @@ describe('the y domain', () => {
       [1, 2, 3],
       [4, 0, 0],
     ];
-    expect(laneMax(points, true)).toBe(6);
-    expect(laneMax(points, false)).toBe(4);
+    expect(laneDomain(points, true)).toEqual({ low: 0, top: 10 });
+    expect(laneDomain(points, false)).toEqual({ low: 0, top: 5 });
+    expect(laneDomain([[0]], false)).toEqual({ low: 0, top: 1 });
+  });
+
+  it('reaches below zero only for a sum that does, and always holds zero', () => {
+    const mixed = [
+      [90, -30],
+      [40, -150],
+      [-60, -70],
+    ];
+    expect(laneDomain(mixed, false)).toEqual({ low: -200, top: 100 });
+    expect(laneDomain([[-60, -170]], true)).toEqual({ low: -250, top: 0 });
+    expect(yFor(0, { low: -200, top: 100 }, 90)).toBe(30);
+    expect(yFor(-200, { low: -200, top: 100 }, 90)).toBe(90);
   });
 });
 
 describe('marks', () => {
   it('draws a line of straight segments through the slot middles', () => {
-    expect(linePath([0, 10], 10, 100)).toBe('M250.00 100.00 L750.00 0.00');
-    expect(areaPath([0, 10], 10, 100)).toBe(
-      'M250.00 100.00 L750.00 0.00 L750.00 100 L250.00 100 Z',
+    expect(linePath([0, 10], upTo(10), 100)).toBe('M250.00 100.00 L750.00 0.00');
+    expect(areaPath([0, 10], upTo(10), 100)).toBe(
+      'M250.00 100.00 L750.00 0.00 L750.00 100.00 L250.00 100.00 Z',
     );
-    expect(areaPath([], 10, 100)).toBe('');
+    expect(areaPath([], upTo(10), 100)).toBe('');
   });
 
   it('caps a column at 24 units and leaves a 2-unit gap between stacked segments', () => {
-    const segs = stackedSegments([[50, 50]], 100, 100);
+    const segs = stackedSegments([[50, 50]], upTo(100), 100);
     expect(segs).toHaveLength(2);
     expect(segs[0]!.width).toBe(24);
     expect(segs[0]).toMatchObject({ series: 0, y: 50, height: 50 });
@@ -83,15 +98,33 @@ describe('marks', () => {
   it('narrows columns in a crowded axis instead of overlapping them', () => {
     const segs = stackedSegments(
       Array.from({ length: 168 }, () => [1]),
-      1,
+      upTo(1),
       100,
     );
     expect(segs[0]!.width).toBeLessThan(PLOT_WIDTH / 168);
   });
 
   it('skips zero values and slivers thinner than their gap', () => {
-    const segs = stackedSegments([[100, 0, 0.5]], 100, 100);
+    const segs = stackedSegments([[100, 0, 0.5]], upTo(100), 100);
     expect(segs.map((s) => s.series)).toEqual([0]);
+  });
+
+  it('closes the wash at zero, and hangs losses under it with the same gap', () => {
+    const domain = { low: -100, top: 100 };
+    expect(areaPath([100, -100], domain, 100)).toBe(
+      'M250.00 0.00 L750.00 100.00 L750.00 50.00 L250.00 50.00 Z',
+    );
+    expect(
+      stackedSegments([[60, -40, -20]], domain, 100).map(({ series, y, height }) => ({
+        series,
+        y,
+        height,
+      })),
+    ).toEqual([
+      { series: 0, y: 20, height: 30 },
+      { series: 1, y: 50, height: 20 },
+      { series: 2, y: 72, height: 8 },
+    ]);
   });
 });
 

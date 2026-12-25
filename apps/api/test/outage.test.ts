@@ -327,6 +327,9 @@ describe('one workspace whose rollups fail', () => {
   it('does not hold back the others', async () => {
     const stranger = await newUser(harness.db, 'poison-owner');
     const other = await newWorkspace(harness, stranger, 'poison');
+    // Not the shared one: a pass in an earlier test may have moved its watermark past a
+    // minute ago, and this event would be behind it.
+    const fine = await newWorkspace(harness, stranger, 'fine');
     // Two amounts whose sum is above the largest double. Ingest refuses them now, but
     // an event stored before that would still be here.
     await harness.db.$executeRaw`
@@ -336,18 +339,19 @@ describe('one workspace whose rollups fail', () => {
         FROM generate_series(1, 2)`;
     await harness.db.$executeRaw`
       INSERT INTO events (tenant_id, id, at, ingested_at, event, user_hash)
-      SELECT ${ws.id}::uuid, gen_random_uuid(), now(), now() - INTERVAL '1 minute', 'Fine',
+      SELECT ${fine.id}::uuid, gen_random_uuid(), now(), now() - INTERVAL '1 minute', 'Fine',
              decode(repeat('00', 16), 'hex')`;
     try {
       // Healthy means a pass was completed, with the broken workspace in it.
       const aggregator = await start('aggregator');
       expect(aggregator.output()).toMatch(new RegExp(`${other.id}.*overflow`, 'u'));
-      const fine = await harness.db.$queryRaw<{ n: number }[]>`
-        SELECT count::int AS n FROM event_hours WHERE tenant_id = ${ws.id}::uuid AND event = 'Fine'`;
-      expect(fine).toEqual([{ n: 1 }]);
+      const counted = await harness.db.$queryRaw<{ n: number }[]>`
+        SELECT count::int AS n FROM event_hours WHERE tenant_id = ${fine.id}::uuid AND event = 'Fine'`;
+      expect(counted).toEqual([{ n: 1 }]);
     } finally {
-      await harness.db.$executeRaw`DELETE FROM events WHERE tenant_id = ${other.id}::uuid`;
-      await harness.db.tenant.deleteMany({ where: { id: other.id } });
+      await harness.db
+        .$executeRaw`DELETE FROM events WHERE tenant_id IN (${other.id}::uuid, ${fine.id}::uuid)`;
+      await harness.db.tenant.deleteMany({ where: { id: { in: [other.id, fine.id] } } });
       await harness.db.user.deleteMany({ where: { id: stranger.id } });
     }
   });

@@ -38,29 +38,57 @@ export function niceMax(max: number): number {
   return 10 * power;
 }
 
-/** y in plot units (0 at the top) for `value` on a lane `height` tall with domain [0, top]. */
-export function yFor(value: number, top: number, height: number): number {
-  return height - (Math.max(0, value) / top) * height;
+/** The values a lane's axis spans. `low` is 0 unless a sum went below it. */
+export interface Domain {
+  readonly low: number;
+  readonly top: number;
+}
+
+/**
+ * The domain that holds every value, round at both ends and always with zero in it.
+ * `stacked` lanes are sized by their stacks: gains pile up from zero, losses down.
+ */
+export function laneDomain(points: readonly (readonly number[])[], stacked: boolean): Domain {
+  let min = 0;
+  let max = 0;
+  for (const values of points) {
+    let up = 0;
+    let down = 0;
+    for (const v of values) {
+      up = stacked ? up + Math.max(0, v) : Math.max(up, v);
+      down = stacked ? down + Math.min(0, v) : Math.min(down, v);
+    }
+    max = Math.max(max, up);
+    min = Math.min(min, down);
+  }
+  if (min === 0) return { low: 0, top: niceMax(max) };
+  return { low: -niceMax(-min), top: max === 0 ? 0 : niceMax(max) };
+}
+
+/** y in plot units (0 at the top) for `value` on a lane `height` tall. */
+export function yFor(value: number, { low, top }: Domain, height: number): number {
+  return ((top - Math.max(low, value)) / (top - low)) * height;
 }
 
 /**
  * A line through the middle of each slot. `M`/`L` only, so the path is exactly
  * the data: no smoothing curve inventing values between buckets.
  */
-export function linePath(values: readonly number[], top: number, height: number): string {
+export function linePath(values: readonly number[], domain: Domain, height: number): string {
   return values
     .map(
       (v, i) =>
-        `${i === 0 ? 'M' : 'L'}${slot(i, values.length).mid.toFixed(2)} ${yFor(v, top, height).toFixed(2)}`,
+        `${i === 0 ? 'M' : 'L'}${slot(i, values.length).mid.toFixed(2)} ${yFor(v, domain, height).toFixed(2)}`,
     )
     .join(' ');
 }
 
-/** The same line closed down to the baseline, for the 10% wash under it. */
-export function areaPath(values: readonly number[], top: number, height: number): string {
+/** The same line closed at zero, for the 10% wash under it. */
+export function areaPath(values: readonly number[], domain: Domain, height: number): string {
   if (values.length === 0) return '';
   const n = values.length;
-  return `${linePath(values, top, height)} L${slot(n - 1, n).mid.toFixed(2)} ${String(height)} L${slot(0, n).mid.toFixed(2)} ${String(height)} Z`;
+  const zero = yFor(0, domain, height).toFixed(2);
+  return `${linePath(values, domain, height)} L${slot(n - 1, n).mid.toFixed(2)} ${zero} L${slot(0, n).mid.toFixed(2)} ${zero} Z`;
 }
 
 export interface Segment {
@@ -72,7 +100,8 @@ export interface Segment {
 }
 
 /**
- * Stacked columns, one per bucket, series in fixed order from the baseline up.
+ * Stacked columns, one per bucket, series in fixed order from zero: up when
+ * positive, down when negative.
  *
  * Dataviz mark specs: a column never fills its slot (at most 24 px wide, and a
  * gap of air either side), and touching segments are separated by a 2-unit
@@ -81,7 +110,7 @@ export interface Segment {
  */
 export function stackedSegments(
   points: readonly (readonly number[])[],
-  top: number,
+  domain: Domain,
   height: number,
   maxWidth = 24,
 ): Segment[] {
@@ -89,29 +118,24 @@ export function stackedSegments(
   const slotWidth = PLOT_WIDTH / Math.max(1, n);
   const width = Math.min(maxWidth, slotWidth * 0.7);
   const gap = 2;
+  const zero = yFor(0, domain, height);
   const out: Segment[] = [];
   points.forEach((values, i) => {
-    let base = height;
+    let up = zero;
+    let down = zero;
     const x = slot(i, n).mid - width / 2;
     values.forEach((v, s) => {
-      const h = (Math.max(0, v) / top) * height;
+      const h = (Math.abs(v) / (domain.top - domain.low)) * height;
       if (h <= 0) return;
-      const drawn = h - (base < height ? gap : 0);
-      if (drawn >= 0.5) out.push({ series: s, x, y: base - h, width, height: drawn });
-      base -= h;
+      const inset = (v > 0 ? up < zero : down > zero) ? gap : 0;
+      const drawn = h - inset;
+      const y = v > 0 ? up - h : down + inset;
+      if (drawn >= 0.5) out.push({ series: s, x, y, width, height: drawn });
+      if (v > 0) up -= h;
+      else down += h;
     });
   });
   return out;
-}
-
-/** The largest stack (breakdowns) or point (one series) on the lane: what the axis must hold. */
-export function laneMax(points: readonly (readonly number[])[], stacked: boolean): number {
-  let max = 0;
-  for (const values of points) {
-    const v = stacked ? values.reduce((a, b) => a + b, 0) : Math.max(0, ...values);
-    if (v > max) max = v;
-  }
-  return max;
 }
 
 /** About six tick labels, evenly spaced from the first bucket, never one crowding the right edge. */

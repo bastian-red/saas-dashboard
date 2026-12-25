@@ -7,11 +7,11 @@ import { BatchWriter } from './writer';
 const TENANT = '11111111-1111-4111-8111-111111111111';
 const OTHER = '22222222-2222-4222-8222-222222222222';
 
-function row(id: string, clientId = false): Row {
+function row(id: string, clientId = false, at = new Date(0)): Row {
   return {
     id,
     clientId,
-    at: new Date(0),
+    at,
     event: 'e',
     userHash: Buffer.alloc(0),
     properties: {},
@@ -39,8 +39,9 @@ class FakePool {
         if (sql.startsWith('INSERT')) {
           ids = params![1] as string[];
           this.txRows.push(ids);
-          const fresh = ids.filter((id) => !this.stored.has(id));
-          return Promise.resolve({ rows: fresh.map((id) => ({ id })) });
+          const ats = params![2] as Date[];
+          const rows = ids.map((id, i) => ({ id, at: ats[i]! }));
+          return Promise.resolve({ rows: rows.filter((r) => !this.stored.has(r.id)) });
         }
         if (sql === 'COMMIT') {
           return new Promise<void>((resolve) =>
@@ -163,6 +164,16 @@ describe('BatchWriter', () => {
     await pool.commitNext();
     const results = await Promise.all([a, b]);
     expect(results.map((r) => r.inserted).sort()).toEqual([0, 1]);
+    await w.flushAll();
+  });
+
+  it('counts one id at two timestamps as two events, because both are stored', async () => {
+    const pool = new FakePool();
+    const w = writer(pool);
+    const rows = [row('same', true, new Date(1)), row('same', true, new Date(2))];
+    const result = w.write(TENANT, rows);
+    await pool.commitNext();
+    expect((await result).inserted).toBe(2);
     await w.flushAll();
   });
 

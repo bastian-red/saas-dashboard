@@ -27,6 +27,12 @@ describe('numbers', () => {
     expect(formatUsd(12_345)).toBe('$12,345');
   });
 
+  it('puts the minus before the dollar sign, and never on a zero', () => {
+    expect(formatUsd(-1500)).toBe('-$1,500');
+    expect(formatCompact(-1500)).toBe('-1.5K');
+    expect([formatWhole(-0.3), formatCompact(-0.3), formatUsd(-0.3)]).toEqual(['0', '0', '$0']);
+  });
+
   it('states a sketch error as a plus-or-minus percentage', () => {
     expect(formatError(0.0229)).toBe('±2.3%');
   });

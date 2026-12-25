@@ -15,9 +15,8 @@ import { moveLaneAction, removeLaneAction, resizeLaneAction } from '../app/w/act
 import {
   areaPath,
   bucketAt,
-  laneMax,
+  laneDomain,
   linePath,
-  niceMax,
   PLOT_WIDTH,
   slot,
   stackedSegments,
@@ -28,6 +27,7 @@ import {
   formatBucketLong,
   formatCompact,
   formatError,
+  formatUsd,
   formatWhole,
 } from '../lib/format';
 import { bucketTotals, formatChange, rollCall, VERDICT_DISPLAY, type Call } from '../lib/rollcall';
@@ -54,6 +54,8 @@ const SERIES_CLASS = ['series-1', 'series-2', 'series-3'];
 const seriesClass = (name: string, i: number) =>
   name === 'Other' ? 'series-other' : (SERIES_CLASS[i] ?? 'series-other');
 const PX_PER_HEIGHT_UNIT = 8;
+/** The height of an axis label (.plot-top) with a little air. */
+const LABEL_PX = 18;
 
 interface TraceProps {
   readonly data: DashboardData;
@@ -403,13 +405,14 @@ function Plot({
 }) {
   const viz = lane.spec.viz;
   const stacked = viz === 'stacked';
-  // A number lane's sparkline and a table lane's trend draw the per-bucket total.
+  // A number lane's sparkline draws the per-bucket total.
   const totals = result.points.map((p) => p.reduce((a, b) => a + b, 0));
-  const top = niceMax(
-    viz === 'number' || viz === 'table' ? Math.max(0, ...totals) : laneMax(result.points, stacked),
-  );
+  const domain = laneDomain(viz === 'number' ? totals.map((t) => [t]) : result.points, stacked);
+  const { low, top } = domain;
   const plotH = height - 2;
-  const empty = result.total === 0;
+  const zeroY = yFor(0, domain, plotH);
+  // Not `total === 0`: refunds can cancel a sum out, and that range is not empty.
+  const empty = result.points.every((p) => p.every((v) => v === 0));
 
   if (viz === 'table') return <BreakdownTable result={result} />;
 
@@ -422,7 +425,7 @@ function Plot({
         <div className="lane-figure" data-testid="lane-figure">
           <strong>
             {lane.spec.metric === 'sum' && lane.spec.sumProperty === 'amount'
-              ? `$${formatWhole(result.total)}`
+              ? formatUsd(result.total)
               : formatWhole(result.total)}
           </strong>
           <span>whole range{result.error === null ? '' : `, ${formatError(result.error)}`}</span>
@@ -435,8 +438,8 @@ function Plot({
           role="img"
           aria-label={empty ? 'No events in this range' : 'Trend over the range'}
         >
-          <path className="plot-area series-1" d={areaPath(totals, top, height - 2)} />
-          <path className="plot-line series-1" d={linePath(totals, top, height - 2)} />
+          <path className="plot-area series-1" d={areaPath(totals, domain, plotH)} />
+          <path className="plot-line series-1" d={linePath(totals, domain, plotH)} />
           {index !== null ? (
             <line
               className="plot-crosshair"
@@ -458,18 +461,32 @@ function Plot({
         viewBox={`0 0 ${String(PLOT_WIDTH)} ${String(height)}`}
         preserveAspectRatio="none"
         role="img"
-        aria-label={empty ? 'No events in this range' : `Chart, axis up to ${formatCompact(top)}`}
+        aria-label={
+          empty
+            ? 'No events in this range'
+            : low < 0
+              ? `Chart, axis from ${formatCompact(low)} to ${formatCompact(top)}`
+              : `Chart, axis up to ${formatCompact(top)}`
+        }
       >
         {
           // Top, middle and baseline: the top is the one labelled value (plot-top).
+          // Below zero the middle line moves to zero, and all three are labelled.
           <>
             <line className="plot-grid" x1="0" x2={PLOT_WIDTH} y1={0.5} y2={0.5} />
-            <line className="plot-grid" x1="0" x2={PLOT_WIDTH} y1={plotH / 2} y2={plotH / 2} />
+            <line
+              className="plot-grid"
+              x1="0"
+              x2={PLOT_WIDTH}
+              y1={low < 0 ? zeroY : plotH / 2}
+              y2={low < 0 ? zeroY : plotH / 2}
+              data-testid={low < 0 ? 'plot-zero' : undefined}
+            />
             <line className="plot-grid" x1="0" x2={PLOT_WIDTH} y1={plotH - 0.5} y2={plotH - 0.5} />
           </>
         }
         {viz === 'stacked'
-          ? stackedSegments(result.points, top, plotH).map((s, i) => (
+          ? stackedSegments(result.points, domain, plotH).map((s, i) => (
               <rect
                 key={i}
                 className={seriesClass(result.series[s.series] ?? '', s.series)}
@@ -489,12 +506,12 @@ function Plot({
                   {result.series.length === 1 ? (
                     <path
                       className={`plot-area ${seriesClass(name, s)}`}
-                      d={areaPath(values, top, plotH)}
+                      d={areaPath(values, domain, plotH)}
                     />
                   ) : null}
                   <path
                     className={`plot-line ${seriesClass(name, s)}`}
-                    d={linePath(values, top, plotH)}
+                    d={linePath(values, domain, plotH)}
                   />
                 </g>
               );
@@ -516,13 +533,34 @@ function Plot({
               key={name}
               className={seriesClass(name, s)}
               left={slot(index, n).mid}
-              top={yFor(result.points[index]?.[s] ?? 0, top, plotH)}
+              top={yFor(result.points[index]?.[s] ?? 0, domain, plotH)}
             />
           ))
         : null}
-      <span className="plot-top" aria-hidden="true">
+      <span className="plot-top" data-testid="plot-scale" aria-hidden="true">
         {formatCompact(top)}
       </span>
+      {/* Each label sits just under its line, the last one just above; zero gives way to either. */}
+      {low < 0 && zeroY >= LABEL_PX && plotH - zeroY >= 2 * LABEL_PX ? (
+        <span
+          className="plot-top"
+          style={{ top: `${String(zeroY + 2)}px` }}
+          data-testid="plot-scale"
+          aria-hidden="true"
+        >
+          0
+        </span>
+      ) : null}
+      {low < 0 ? (
+        <span
+          className="plot-top"
+          style={{ top: 'auto', bottom: '0.15rem' }}
+          data-testid="plot-scale"
+          aria-hidden="true"
+        >
+          {formatCompact(low)}
+        </span>
+      ) : null}
       {empty ? (
         <span className="plot-top" style={{ top: '45%', left: '40%' }}>
           No events in this range
@@ -554,6 +592,8 @@ function BreakdownTable({ result }: { result: LaneResult }) {
     result.points.reduce((sum, p) => sum + (p[s] ?? 0), 0),
   );
   const all = totals.reduce((a, b) => a + b, 0);
+  // Gains and losses together have no whole to take a share of.
+  const mixed = totals.some((t) => t < 0) && totals.some((t) => t > 0);
   return (
     <div className="lane-table">
       <table className="table">
@@ -574,12 +614,18 @@ function BreakdownTable({ result }: { result: LaneResult }) {
                 <td>{name}</td>
                 <td className="num">{formatWhole(totals[s]!)}</td>
                 <td>
-                  <span
-                    className={`share-bar readout-key ${seriesClass(name, s)}`}
-                    style={{ width: `${String(Math.round(share * 120))}px` }}
-                    aria-hidden="true"
-                  />{' '}
-                  <span className="tabular">{(share * 100).toFixed(1)}%</span>
+                  {mixed ? (
+                    <span className="muted">n/a</span>
+                  ) : (
+                    <>
+                      <span
+                        className={`share-bar readout-key ${seriesClass(name, s)}`}
+                        style={{ width: `${String(Math.round(share * 120))}px` }}
+                        aria-hidden="true"
+                      />{' '}
+                      <span className="tabular">{(share * 100).toFixed(1)}%</span>
+                    </>
+                  )}
                 </td>
               </tr>
             );

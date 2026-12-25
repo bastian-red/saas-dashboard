@@ -95,6 +95,21 @@ describe('the roll call', () => {
     expect(formatChange(call)).toBe('+1');
   });
 
+  it('judges a lane below zero by the same rules: less negative is up', () => {
+    const lane = (latest: number) => [...Array.from({ length: 29 }, () => -100), latest, 0];
+    expect(rollCall(lane(-105), 'day')).toMatchObject({
+      verdict: 'steady',
+      typical: -100,
+      range: { low: -120, high: -80 },
+    });
+    const up = rollCall(lane(-50), 'day');
+    expect(up.verdict).toBe('up');
+    expect(formatChange(up)).toBe('+50%');
+    const down = rollCall(lane(-150), 'day');
+    expect(down.verdict).toBe('down');
+    expect(formatChange(down)).toBe('-50%');
+  });
+
   it('judges a breakdown by its total, and survives an empty window', () => {
     expect(
       bucketTotals([

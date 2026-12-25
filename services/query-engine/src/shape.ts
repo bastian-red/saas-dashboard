@@ -6,7 +6,7 @@ import { emptySketch, estimate, mergeInto, STANDARD_ERROR } from './hll';
  * Rows from a compiled lane to the shape every lane shares: one value per
  * series per bucket of the dashboard's axis, zero-filled.
  *
- * Breakdowns keep the top MAX_SERIES keys by total and fold the rest into
+ * Breakdowns keep the top MAX_SERIES keys by total (its size, so a large refund counts) and fold the rest into
  * "Other" (dataviz: categorical colour is assigned in fixed order and never
  * cycled, so a fourth series gets no new hue; it gets folded). The top keys are
  * chosen by the whole window, not per bucket, so a series keeps its colour from
@@ -35,7 +35,7 @@ export function shapeValues(
   const totals = new Map<string, number>();
   for (const r of rows) totals.set(r.key, (totals.get(r.key) ?? 0) + r.value);
   const ranked = [...totals.entries()]
-    .sort((a, b) => b[1] - a[1] || (a[0] < b[0] ? -1 : 1))
+    .sort((a, b) => Math.abs(b[1]) - Math.abs(a[1]) || (a[0] < b[0] ? -1 : 1))
     .map(([k]) => k);
   const top = ranked.slice(0, MAX_SERIES);
   const folded = ranked.length > MAX_SERIES;

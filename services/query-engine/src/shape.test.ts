@@ -34,6 +34,19 @@ describe('shapeValues', () => {
     expect(r.total).toBe(108);
   });
 
+  it('ranks a sum below zero by its size, so a large refund is not folded away', () => {
+    const rows = [
+      { bucket: days[0]!, key: 'free', value: 5 },
+      { bucket: days[0]!, key: 'team', value: 30 },
+      { bucket: days[1]!, key: 'trial', value: 6 },
+      { bucket: days[1]!, key: 'business', value: -90 },
+    ];
+    const r = shapeValues(LANE, days, rows);
+    expect(r.series).toEqual(['business', 'team', 'trial', OTHER]);
+    expect(r.points[1]).toEqual([-90, 0, 6, 0]);
+    expect(r.total).toBe(-49);
+  });
+
   it('answers an empty lane with one zero series, not a lane with no series', () => {
     expect(shapeValues(LANE, days, [])).toMatchObject({
       series: ['value'],

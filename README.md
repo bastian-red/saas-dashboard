@@ -249,13 +249,13 @@ four processes with no configuration.
 
 | Lane                       | Command                    | Count                                      | What it needs                       |
 | -------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------- |
-| Gate (pre-commit)          | `pnpm test`                | 497 tests                                  | nothing; seconds                    |
+| Gate (pre-commit)          | `pnpm test`                | 505 tests                                  | nothing; seconds                    |
 | Environment contract       | `pnpm env:contract`        | source, `.env.example`, `turbo.json` agree | nothing                             |
-| Integration                | `./scripts/integration.sh` | 69 tests                                   | Postgres, Redis; runs as `saas_app` |
+| Integration                | `./scripts/integration.sh` | 72 tests                                   | Postgres, Redis; runs as `saas_app` |
 | Ingest load                | `./scripts/loadtest.sh`    | 2 measurements                             | Postgres, Redis                     |
 | Seed determinism + recount | `pnpm db:seed:check`       | 2 workspaces                               | a database                          |
 | Dev smoke                  | `./scripts/dev-smoke.sh`   | the documented `pnpm dev`, env stripped    | datastores up                       |
-| E2E + accessibility        | `./scripts/e2e.sh`         | 100 tests (50 x Chromium, Firefox)         | datastores up                       |
+| E2E + accessibility        | `./scripts/e2e.sh`         | 102 tests (51 x Chromium, Firefox)         | datastores up                       |
 | Demo GIF                   | `./scripts/demo-gif.sh`    | 7 frames                                   | ffmpeg, ImageMagick                 |
 
 The integration and load lanes use their own databases (`saas_it`, `saas_load`) and Redis indexes.
