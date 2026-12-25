@@ -29,6 +29,7 @@ import {
   type ArgumentMetadata,
   type PipeTransform,
 } from '@nestjs/common';
+import { isStorableText } from '@saas/shared';
 import type { ZodType } from 'zod';
 
 /** The response body a failed parse produces. Exported so the filter and the tests share it. */
@@ -53,6 +54,13 @@ export function fieldsOf(issues: readonly { path: readonly PropertyKey[] }[]): s
   ];
 }
 
+/** Where a payload holds text Postgres cannot store. Unchecked, each one is a 500. */
+function unstorable(value: unknown, path: PropertyKey[] = []): { path: PropertyKey[] }[] {
+  if (typeof value === 'string') return isStorableText(value) ? [] : [{ path }];
+  if (typeof value !== 'object' || value === null) return [];
+  return Object.entries(value).flatMap(([key, child]) => unstorable(child, [...path, key]));
+}
+
 /**
  * `ZodType<Out>` leaves the schema's INPUT type as `unknown`. A schema with a
  * `.transform` or a default takes in a different type from the one it gives back,
@@ -67,7 +75,8 @@ export class ZodPipe<Out> implements PipeTransform<unknown, Out> {
     // object, the answer still names the fields that are missing.
     const input = metadata?.type === 'body' ? (value ?? {}) : value;
     const parsed = this.schema.safeParse(input);
-    if (parsed.success) return parsed.data;
-    throw new BadRequestException(invalidBody(fieldsOf(parsed.error.issues)));
+    const issues = parsed.success ? unstorable(parsed.data) : parsed.error.issues;
+    if (parsed.success && issues.length === 0) return parsed.data;
+    throw new BadRequestException(invalidBody(fieldsOf(issues)));
   }
 }

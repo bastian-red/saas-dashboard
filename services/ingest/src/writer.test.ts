@@ -184,6 +184,19 @@ describe('BatchWriter', () => {
     expect(flushed).toBe(true);
   });
 
+  it('answers the request when Postgres refuses the connection, and keeps working', async () => {
+    const pool = new FakePool();
+    const connect = pool.connect.bind(pool);
+    pool.connect = () => Promise.reject(new Error('ECONNREFUSED'));
+    const w = writer(pool, 1);
+    await expect(w.write(TENANT, [row('a')])).rejects.toThrow('ECONNREFUSED');
+    pool.connect = connect;
+    const again = w.write(TENANT, [row('a')]);
+    await pool.commitNext();
+    expect((await again).inserted).toBe(1);
+    await w.flushAll();
+  });
+
   it('rejects a maxInFlight below 1', () => {
     expect(() => writer(new FakePool(), 0)).toThrow(RangeError);
   });

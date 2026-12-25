@@ -20,4 +20,19 @@ describe('ingestEventSchema', () => {
     expect(issues({ Bad: 1 })).toEqual([['properties', 'Bad']]);
     expect(issues({ plan: null })).toEqual([['properties', 'plan']]);
   });
+
+  it.each([
+    ['a NUL character', 'a\0b'],
+    ['half of a surrogate pair', 'a\ud83d'],
+    ['a number whose sums could overflow', 1e308],
+    ['the same below zero', -1e308],
+  ])('refuses %s, which would block the events around it', (_name, value) => {
+    const parsed = ingestEventSchema.safeParse({ ...event, properties: { plan: value } });
+    expect(parsed.error?.issues.map((i) => i.path)).toEqual([['properties', 'plan']]);
+  });
+
+  it('still accepts emoji, and numbers far above a 64-bit integer', () => {
+    const properties = { plan: 'pro 🚀', amount: 1e30, change: -5e-324 };
+    expect(ingestEventSchema.parse({ ...event, properties }).properties).toEqual(properties);
+  });
 });

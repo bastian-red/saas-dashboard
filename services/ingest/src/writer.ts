@@ -1,4 +1,4 @@
-import type { Pool } from 'pg';
+import type { Pool, PoolClient } from 'pg';
 
 import type { Row } from './normalise';
 
@@ -142,12 +142,14 @@ export class BatchWriter {
   private async flush(tenantId: string, waiters: Waiter[]): Promise<void> {
     const rows = waiters.flatMap((w) => w.rows);
     const t0 = performance.now();
-    const client = await this.pool.connect();
-    const t1 = performance.now();
+    let client: PoolClient | undefined;
+    let t1: number;
     let t2: number;
     let t3: number;
     let insertedIds: Set<string>;
     try {
+      client = await this.pool.connect();
+      t1 = performance.now();
       // BEGIN, both timeouts and the tenant context in ONE round trip (the
       // simple protocol runs several statements per message; parameters would
       // need the extended protocol, one statement each). Measured: five
@@ -186,8 +188,8 @@ export class BatchWriter {
       await client.query('COMMIT');
       insertedIds = new Set(result.rows.map((r) => r.id));
     } catch (error) {
-      await client.query('ROLLBACK').catch(() => undefined);
-      client.release();
+      await client?.query('ROLLBACK').catch(() => undefined);
+      client?.release();
       for (const w of waiters) w.reject(error);
       return;
     }

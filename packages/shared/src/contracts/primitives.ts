@@ -8,6 +8,13 @@ import { z } from 'zod';
  * that drifts is always the one that is not validated.
  */
 
+/**
+ * Whether Postgres can store this text. A NUL character it never can, and half of a
+ * surrogate pair (a broken emoji) it refuses inside JSON.
+ */
+export const isStorableText = (text: string): boolean =>
+  !text.includes('\0') && !/\p{Surrogate}/u.test(text);
+
 /** A cuid, which is what every `@id @default(cuid())` in the schema produces. */
 export const idSchema = z
   .string()

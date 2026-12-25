@@ -14,7 +14,7 @@
  * (boot.ts refuses anything else), so even a raw query that slipped through
  * would see no tenant's rows without a tenant context.
  */
-import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
+import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
 import {
   createPrismaClient,
   pingDatabase,
@@ -56,7 +56,7 @@ export interface GlobalDb {
 }
 
 @Injectable()
-export class PrismaService implements OnModuleInit, OnModuleDestroy {
+export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   private readonly client: PrismaClient;
   readonly global: GlobalDb;
 
@@ -108,7 +108,8 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     }
   }
 
-  async onModuleDestroy(): Promise<void> {
+  /** Not `onModuleDestroy`: that runs while requests are still being answered. */
+  async onApplicationShutdown(): Promise<void> {
     await this.client.$disconnect();
   }
 }

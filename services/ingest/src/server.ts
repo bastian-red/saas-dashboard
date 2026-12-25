@@ -1,4 +1,4 @@
-import Fastify, { type FastifyInstance } from 'fastify';
+import Fastify, { type FastifyError, type FastifyInstance } from 'fastify';
 import type { Redis } from 'ioredis';
 import type { Pool } from 'pg';
 
@@ -42,12 +42,24 @@ const problem = (code: string, message: string, extra: Record<string, unknown> =
   ...extra,
 });
 
+const NOT_STORED = problem('UNAVAILABLE', 'The events could not be stored; retry the batch.');
+
 export function buildServer(deps: Deps): FastifyInstance {
   const now = deps.now ?? (() => new Date());
   const startedAt = Date.now();
   // 500 events x 32 KB is the theoretical worst; a megabyte is generous for
   // real batches and stops a client posting a gigabyte.
   const app = Fastify({ bodyLimit: 1_048_576, logger: false });
+
+  // A key lookup or an admission that failed: Postgres or Redis is away. The same
+  // answer as a failed write, so the client keeps the batch and sends it again.
+  app.setErrorHandler<FastifyError>((error, _request, reply) => {
+    if (error.statusCode !== undefined && error.statusCode < 500) return reply.send(error);
+    process.stderr.write(
+      `${JSON.stringify({ service: 'ingest', event: 'request_failed', error: String(error) })}\n`,
+    );
+    return reply.code(503).header('retry-after', '1').send(NOT_STORED);
+  });
 
   app.post('/v1/events', async (request, reply) => {
     const started = performance.now();
@@ -133,10 +145,7 @@ export function buildServer(deps: Deps): FastifyInstance {
       // Charged but not stored: give the quota back, answer 503 so the client retries.
       await deps.admission.refund(owner.tenantId, rows.length, at).catch(() => undefined);
       request.log.error(error);
-      return reply
-        .code(503)
-        .header('retry-after', '1')
-        .send(problem('UNAVAILABLE', 'The events could not be stored; retry the batch.'));
+      return reply.code(503).header('retry-after', '1').send(NOT_STORED);
     }
     const duplicates = rows.length - inserted;
     await deps.admission.refund(owner.tenantId, duplicates, at).catch(() => undefined);

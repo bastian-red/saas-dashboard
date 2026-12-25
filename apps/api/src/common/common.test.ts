@@ -93,6 +93,22 @@ describe('ZodPipe', () => {
     });
   });
 
+  it('names each field whose text Postgres cannot store', () => {
+    const pipe = new ZodPipe(
+      z.object({ name: z.string(), filters: z.array(z.object({ value: z.string() })) }),
+    );
+    const ok = { name: 'Growth 🚀', filters: [{ value: 'x' }] };
+    expect(pipe.transform(ok)).toEqual(ok);
+    try {
+      pipe.transform({ name: 'a\0b', filters: [{ value: 'x' }, { value: 'a\ud83d' }] });
+      expect.unreachable('should have thrown');
+    } catch (error) {
+      expect((error as BadRequestException).getResponse()).toEqual(
+        invalidBody(['name', 'filters.1.value']),
+      );
+    }
+  });
+
   it('de-duplicates field names and drops the empty path', () => {
     // An empty path is a whole body of the wrong type. Joining it yields '', and
     // without the filter the client would be told to highlight a field called

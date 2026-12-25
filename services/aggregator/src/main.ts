@@ -33,6 +33,10 @@ async function main(): Promise<void> {
   const port = int('AGGREGATOR_HEALTH_PORT', process.env.AGGREGATOR_HEALTH_PORT, 4300);
   const version = process.env.APP_VERSION?.trim() || 'dev';
   const pool = new Pool({ connectionString: databaseUrl, max: 6 });
+  // Postgres can close a connection at any moment, idle or in use. Without a listener
+  // on each, `pg`'s error event ends the process; the query itself still fails.
+  pool.on('error', (e) => log('postgres_connection_lost', { error: e.message }));
+  pool.on('connect', (client) => client.on('error', () => undefined));
   const startedAt = Date.now();
   let lastPassAt: number | null = null;
   let running = true;
@@ -52,12 +56,21 @@ async function main(): Promise<void> {
     const upto = await safeUpto(pool);
     const tenants = await pendingTenants(pool, upto);
     let events = 0;
+    let failed = 0;
     for (let i = 0; i < tenants.length; i += 4) {
       const results = await Promise.all(
-        tenants.slice(i, i + 4).map((t) => aggregateTenant(pool, t, upto)),
+        tenants.slice(i, i + 4).map((t) =>
+          // One workspace that cannot be rolled up must not hold back the others.
+          aggregateTenant(pool, t, upto).catch((e: unknown) => {
+            failed += 1;
+            log('tenant_failed', { tenant: t, error: String(e) });
+            return { events: 0 };
+          }),
+        ),
       );
       events += results.reduce((n, r) => n + r.events, 0);
     }
+    if (failed > 0 && failed === tenants.length) throw new Error('every workspace failed');
     lastPassAt = Date.now();
     if (events > 0) log('pass', { tenants: tenants.length, events });
   };

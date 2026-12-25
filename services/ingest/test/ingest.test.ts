@@ -138,6 +138,19 @@ describe('a batch', () => {
     expect(await redis.get(quotaKey(a.tenantId, new Date()))).toBeNull();
   });
 
+  it('with a value Postgres cannot store is refused, and the batches beside it are stored', async () => {
+    const a = await workspace('business');
+    const results = await Promise.all(
+      Array.from({ length: 21 }, (_, i) =>
+        send(a.key, [ev(i, i === 10 ? { properties: { plan: 'a\0b' } } : {})]),
+      ),
+    );
+    expect(results[10]!.statusCode).toBe(400);
+    expect(results[10]!.json()).toMatchObject({ fields: ['events.0.properties.plan'] });
+    expect(results.filter((r) => r.statusCode === 202)).toHaveLength(20);
+    expect(await countAs(a.tenantId)).toBe(20);
+  });
+
   it('with an id but no timestamp is refused, because it could not be recognised on retry', async () => {
     const a = await workspace();
     const r = await send(a.key, [ev(1, { id: randomUUID() })]);

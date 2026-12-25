@@ -94,7 +94,9 @@ the workspace's **event** rate (GCRA, per event, burst of one maximal batch) and
 all or nothing. The writer group-commits: a workspace with no write in flight is written at once;
 while one is in flight, whatever arrives goes out together in the next transaction. `202` is sent
 only after `COMMIT`, so `202` means on disk. A batch with client ids is idempotent: a retry is
-stored once and its quota refunded.
+stored once and its quota refunded. While Postgres or Redis is away the answer is `503` with
+`Retry-After`, the service stays up, and it goes on by itself when they are back
+(`apps/api/test/outage.test.ts`).
 
 ### Measured
 
@@ -247,9 +249,9 @@ four processes with no configuration.
 
 | Lane                       | Command                    | Count                                      | What it needs                       |
 | -------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------- |
-| Gate (pre-commit)          | `pnpm test`                | 490 tests                                  | nothing; seconds                    |
+| Gate (pre-commit)          | `pnpm test`                | 497 tests                                  | nothing; seconds                    |
 | Environment contract       | `pnpm env:contract`        | source, `.env.example`, `turbo.json` agree | nothing                             |
-| Integration                | `./scripts/integration.sh` | 59 tests                                   | Postgres, Redis; runs as `saas_app` |
+| Integration                | `./scripts/integration.sh` | 69 tests                                   | Postgres, Redis; runs as `saas_app` |
 | Ingest load                | `./scripts/loadtest.sh`    | 2 measurements                             | Postgres, Redis                     |
 | Seed determinism + recount | `pnpm db:seed:check`       | 2 workspaces                               | a database                          |
 | Dev smoke                  | `./scripts/dev-smoke.sh`   | the documented `pnpm dev`, env stripped    | datastores up                       |

@@ -1,6 +1,6 @@
 import { z } from 'zod';
 
-import { offsetInstantSchema } from './primitives';
+import { isStorableText, offsetInstantSchema } from './primitives';
 
 /**
  * The ingest contract: what a customer's backend POSTs to `/v1/events`.
@@ -18,7 +18,17 @@ export const MAX_BATCH = 500;
 export const MAX_PROPERTIES = 25;
 export const MAX_EVENT_BYTES = 32 * 1024;
 
-const propertyValue = z.union([z.string().max(256), z.number().finite(), z.boolean()]);
+/**
+ * Far above any real amount, and far enough below the largest double that no sum of
+ * them overflows: a sum that does would stop the workspace's rollups for good.
+ */
+export const MAX_NUMBER = 1e200;
+
+const propertyValue = z.union([
+  z.string().max(256).refine(isStorableText),
+  z.number().min(-MAX_NUMBER).max(MAX_NUMBER),
+  z.boolean(),
+]);
 
 export const ingestEventSchema = z
   .object({
