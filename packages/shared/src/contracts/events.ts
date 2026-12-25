@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { offsetInstantSchema } from './primitives';
+
 /**
  * The ingest contract: what a customer's backend POSTs to `/v1/events`.
  *
@@ -26,7 +28,7 @@ export const ingestEventSchema = z
     /** The customer's own id for their user. Hashed before storage, never shown raw. */
     userId: z.string().min(1).max(128),
     /** ISO 8601. Defaults to the time of ingest; at most 7 days in the past, 5 minutes ahead. */
-    timestamp: z.string().datetime({ offset: true }).optional(),
+    timestamp: offsetInstantSchema.optional(),
     properties: z
       .record(
         z.string().regex(PROPERTY_NAME, 'a property name: lowercase letters, digits and _'),
@@ -44,7 +46,8 @@ export const ingestEventSchema = z
      * must include the partition column; an id sent without a timestamp would
      * get a fresh "now" on every retry and be stored twice, so that is refused.
      */
-    id: z.string().uuid().optional(),
+    // `guid`, not `uuid`: any 8-4-4-4-12 hex id, whatever its version digits say.
+    id: z.guid().optional(),
   })
   .strict()
   .refine((e) => e.id === undefined || e.timestamp !== undefined, {

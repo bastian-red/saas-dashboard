@@ -26,4 +26,16 @@ describe('laneSpecSchema', () => {
   ])('refuses %s', (_name, spec) => {
     expect(laneSpecSchema.safeParse(spec).success).toBe(false);
   });
+
+  it('says "Invalid" for an event or a filter property not chosen yet, which the editor prints', () => {
+    const message = (spec: unknown) => laneSpecSchema.safeParse(spec).error?.issues[0]?.message;
+    expect(message({ metric: 'count', event: '' })).toBe('Invalid');
+    expect(
+      message({
+        metric: 'count',
+        event: 'Paid',
+        filters: [{ property: '', op: 'eq', value: '' }],
+      }),
+    ).toBe('Invalid');
+  });
 });

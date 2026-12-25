@@ -18,16 +18,18 @@
 // migration is reviewed before it can drop a hand-written policy.
 
 generator client {
-  provider = "prisma-client-js"
-  output   = "../generated/client"
+  provider     = "prisma-client"
+  // TypeScript inside src/, so the package build compiles it like its own code and
+  // a production install (`pnpm deploy --prod`) copies it with the rest of dist/.
+  output       = "../src/generated"
+  moduleFormat = "cjs"
 }
 
+// The connections live outside the schema. prisma.config.ts has the owner role, for
+// migrations only; `createPrismaClient()` in src/client.ts gets the app role, which
+// every request goes through.
 datasource db {
-  provider  = "postgresql"
-  // The app role. Every service and every request goes through this one.
-  url       = env("DATABASE_URL")
-  // The owner role, for migrations only.
-  directUrl = env("DIRECT_DATABASE_URL")
+  provider = "postgresql"
 }
 
 /// Global: a person can belong to several workspaces. No tenant_id, no RLS;

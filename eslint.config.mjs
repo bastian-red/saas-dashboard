@@ -17,7 +17,7 @@ export default tseslint.config(
       '**/coverage/**',
       '**/playwright-report/**',
       '**/test-results/**',
-      'packages/db/generated/**',
+      'packages/db/src/generated/**',
       'services/redirect/**',
       'data/**',
       '**/next-env.d.ts',

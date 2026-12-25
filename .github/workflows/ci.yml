@@ -81,7 +81,9 @@ jobs:
       - run: pnpm test
       # Twice, the second time at UTC+14: a formatter or an hour bucket that
       # assumed UTC passes the first run and fails here.
-      - run: pnpm test
+      # --force, or turbo replays the first run: TZ is not part of its cache key.
+      # `pnpm run`, because `pnpm test` keeps the flag to itself.
+      - run: pnpm run test --force
         env:
           TZ: Pacific/Kiritimati
 

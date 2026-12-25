@@ -6,7 +6,8 @@
 # The same image serves every replica.
 
 FROM node:24-bookworm-slim AS base
-# openssl: Prisma's query engine links against it, and bookworm-slim ships without.
+# bookworm-slim ships neither of these. The Prisma CLI needs openssl for its schema
+# engine, and a TLS connection to Postgres needs the certificates.
 RUN apt-get update -qq \
   && apt-get install -y --no-install-recommends openssl ca-certificates \
   && rm -rf /var/lib/apt/lists/*
@@ -24,8 +25,8 @@ RUN pnpm fetch --ignore-scripts
 FROM fetch AS build
 COPY . .
 RUN pnpm install --frozen-lockfile --offline --ignore-scripts
-# The Prisma client is generated INTO packages/db/generated (schema.prisma says
-# why), so `pnpm deploy` below carries it along with the package.
+# The Prisma client is generated into packages/db/src/generated and compiled into
+# dist/ with the package, so `pnpm deploy` below carries it along.
 RUN pnpm --filter @saas/db run generate
 RUN pnpm exec turbo run build --filter=@saas/api...
 
@@ -33,7 +34,7 @@ FROM build AS prod-deps
 RUN pnpm --filter @saas/api deploy --prod /prod/api
 RUN test -f /prod/api/dist/main.js || \
   (echo "prod-deps: /prod/api/dist/main.js is missing after pnpm deploy." >&2 && exit 1)
-RUN test -d /prod/api/node_modules/@saas/db/generated/client || \
+RUN test -d /prod/api/node_modules/@saas/db/dist/generated || \
   (echo "prod-deps: the generated Prisma client did not survive pnpm deploy." >&2 && exit 1)
 
 # --- runtime ---------------------------------------------------------------

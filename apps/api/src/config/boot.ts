@@ -25,6 +25,9 @@ export class BootError extends Error {
  */
 export const JSON_BODY_LIMIT_BYTES = 262_144;
 
+/** The role row-level security binds, and the only one the API may connect as. */
+export const APP_ROLE = 'saas_app';
+
 export function assertConsistent(config: ApiConfig): void {
   // Auth is the credential-stuffing surface, so its budget is deliberately far
   // below the general one. A configuration where auth is the looser of the two
@@ -48,9 +51,12 @@ export function assertConsistent(config: ApiConfig): void {
 
   // The API must connect as the application role. As the table owner it would
   // read every tenant's rows wherever a policy is not FORCED; scripts/db-app-role.mjs
-  // refuses the same thing at migration time.
-  if (decodeURIComponent(new URL(config.databaseUrl).username) !== 'saas_app') {
-    throw new BootError('DATABASE_URL must log in as saas_app, the role row-level security binds.');
+  // refuses the same thing at migration time, and PrismaService asks the server
+  // which role it really got.
+  if (decodeURIComponent(new URL(config.databaseUrl).username) !== APP_ROLE) {
+    throw new BootError(
+      `DATABASE_URL must log in as ${APP_ROLE}, the role row-level security binds.`,
+    );
   }
 
   if (config.billingDriver === 'mock' && config.billingMockSecret.length < 16) {

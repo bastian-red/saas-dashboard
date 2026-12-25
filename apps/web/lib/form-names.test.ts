@@ -2,7 +2,7 @@
  * No form control is named after a property of HTMLFormElement.
  *
  * A control named "reset" REPLACES `form.reset` with itself (DOM named
- * property access), and React 19 calls `form.reset()` after every successful
+ * property access), and `ActionForm` calls `form.reset()` after every successful
  * server action: the branding page threw "n.reset is not a function" on every
  * save until the E2E page-error gate caught it. "submit", "action", "method",
  * "elements" and friends break the same way.

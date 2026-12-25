@@ -17,11 +17,11 @@ import { defineConfig } from 'vitest/config';
  * about why it failed.
  *
  * ---------------------------------------------------------------------------
- * Why SWC and not vitest's default esbuild
+ * Why SWC and not vitest's default transform
  *
- * **esbuild does not emit `design:paramtypes`.** Nest resolves a constructor
+ * **The default does not emit `design:paramtypes` here.** Nest resolves a constructor
  * dependency from the metadata TypeScript writes under `emitDecoratorMetadata`,
- * and esbuild has no support for it at all -- so under the default transform
+ * and Vite's own transform leaves it out -- so under the default transform
  * every injected class arrives as `undefined` and the first guard that touches
  * one throws `Cannot read properties of undefined`. Measured, not assumed: that
  * is the exact error this lane produced before this plugin was added, from

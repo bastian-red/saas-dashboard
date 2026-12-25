@@ -4,6 +4,7 @@ import {
   emailSchema,
   hexColourSchema,
   idSchema,
+  instantSchema,
   nameSchema,
   tenantIdSchema,
   workspaceSlugSchema,
@@ -35,14 +36,14 @@ export const memberSchema = z.object({
   email: emailSchema,
   name: nameSchema,
   role: roleSchema,
-  joinedAt: z.string().datetime(),
+  joinedAt: instantSchema,
 });
 
 export const inviteSchema = z.object({
   id: idSchema,
   email: emailSchema,
   role: roleSchema,
-  expiresAt: z.string().datetime(),
+  expiresAt: instantSchema,
 });
 
 export const createInviteSchema = z.object({ email: emailSchema, role: roleSchema }).strict();
@@ -56,8 +57,8 @@ export const apiKeySchema = z.object({
   name: z.string(),
   /** The first 12 characters, so a key can be recognised in a list. */
   prefix: z.string(),
-  createdAt: z.string().datetime(),
-  lastUsedAt: z.string().datetime().nullable(),
+  createdAt: instantSchema,
+  lastUsedAt: instantSchema.nullable(),
 });
 export const createApiKeySchema = z.object({ name: z.string().trim().min(1).max(60) }).strict();
 /** The full key, shown exactly once. */
@@ -71,7 +72,7 @@ export const billingSchema = z.object({
   effectivePlan: planIdSchema,
   seatsUsed: z.number().int().nonnegative(),
   eventsThisMonth: z.number().int().nonnegative(),
-  currentPeriodEnd: z.string().datetime().nullable(),
+  currentPeriodEnd: instantSchema.nullable(),
 });
 
 export const checkoutSchema = z.object({ plan: planIdSchema.exclude(['free']) }).strict();

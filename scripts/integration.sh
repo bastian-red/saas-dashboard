@@ -53,12 +53,12 @@ node scripts/db-app-role.mjs
 node scripts/db-drift.mjs
 
 echo "integration: ingest"
-pnpm --filter @saas/ingest exec vitest run --config vitest.integration.config.ts
+pnpm --filter @saas/ingest exec vitest run --config vitest.integration.config.mts
 echo "integration: aggregator"
-pnpm --filter @saas/aggregator exec vitest run --config vitest.integration.config.ts
+pnpm --filter @saas/aggregator exec vitest run --config vitest.integration.config.mts
 echo "integration: API"
 if [[ $# -gt 0 ]]; then
-  pnpm --filter @saas/api exec vitest run --config vitest.integration.config.ts "$@"
+  pnpm --filter @saas/api exec vitest run --config vitest.integration.config.mts "$@"
 else
-  pnpm --filter @saas/api exec vitest run --config vitest.integration.config.ts
+  pnpm --filter @saas/api exec vitest run --config vitest.integration.config.mts
 fi

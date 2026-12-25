@@ -23,8 +23,7 @@ import { dirname, join } from 'node:path';
 import { fileURLToPath } from 'node:url';
 
 const dbPackage = join(dirname(fileURLToPath(import.meta.url)), '..', 'packages', 'db');
-const url = process.env.DIRECT_DATABASE_URL;
-if (!url) {
+if (!process.env.DIRECT_DATABASE_URL) {
   console.error('db-drift: DIRECT_DATABASE_URL is not set.');
   process.exit(2);
 }
@@ -38,9 +37,9 @@ try {
       'prisma',
       'migrate',
       'diff',
-      '--from-url',
-      url,
-      '--to-schema-datamodel',
+      // The url in packages/db/prisma.config.ts: DIRECT_DATABASE_URL.
+      '--from-config-datasource',
+      '--to-schema',
       'prisma/schema.prisma',
       '--script',
     ],

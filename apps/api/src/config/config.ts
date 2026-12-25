@@ -164,7 +164,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     billingMockSecret: z.string().default(''),
   });
 
-  const parsed = schema.safeParse({
+  const values = {
     nodeEnv: env.NODE_ENV,
     appVersion: env.APP_VERSION,
     port: env.PORT !== undefined && env.PORT.trim() !== '' ? env.PORT : env.API_PORT,
@@ -184,6 +184,10 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     stripeSecretKey: env.STRIPE_SECRET_KEY?.trim() ?? '',
     stripeWebhookSecret: env.STRIPE_WEBHOOK_SECRET?.trim() ?? '',
     billingMockSecret: env.BILLING_MOCK_SECRET?.trim() ?? '',
+  };
+  // zod's own text for a missing name is "expected string, received undefined".
+  const parsed = schema.safeParse(values, {
+    error: (issue) => (issue.input === undefined ? 'Required' : undefined),
   });
 
   if (!parsed.success) {

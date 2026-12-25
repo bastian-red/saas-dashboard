@@ -144,8 +144,8 @@ export class BatchWriter {
     const t0 = performance.now();
     const client = await this.pool.connect();
     const t1 = performance.now();
-    let t2 = t1;
-    let t3 = t1;
+    let t2: number;
+    let t3: number;
     let insertedIds: Set<string>;
     try {
       // BEGIN, both timeouts and the tenant context in ONE round trip (the

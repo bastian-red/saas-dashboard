@@ -60,7 +60,7 @@ describe('loadConfig', () => {
 
   it('names every missing variable in one message', () => {
     expect(() => loadConfig(env({ DATABASE_URL: undefined, AUTH_SECRET: undefined }))).toThrow(
-      /DATABASE_URL[\s\S]*AUTH_SECRET/u,
+      /DATABASE_URL: Required[\s\S]*AUTH_SECRET: Required/u,
     );
   });
 

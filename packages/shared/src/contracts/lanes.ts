@@ -1,7 +1,7 @@
 import { z } from 'zod';
 
 import { EVENT_NAME, PROPERTY_NAME } from './events';
-import { idSchema } from './primitives';
+import { idSchema, instantSchema } from './primitives';
 
 /**
  * A lane: one row of a dashboard, and one query.
@@ -23,8 +23,9 @@ export const vizSchema = z.enum(VIZ);
 
 export const FILTER_OPS = ['eq', 'neq'] as const;
 
-export const eventNameSchema = z.string().regex(EVENT_NAME);
-export const propertyNameSchema = z.string().regex(PROPERTY_NAME);
+// The text is the lane editor's: zod's own would show people the pattern.
+export const eventNameSchema = z.string().regex(EVENT_NAME, 'Invalid');
+export const propertyNameSchema = z.string().regex(PROPERTY_NAME, 'Invalid');
 
 export const laneFilterSchema = z
   .object({
@@ -74,14 +75,14 @@ export const dashboardSchema = z.object({
   name: z.string().min(1).max(80),
   range: rangeSchema,
   lanes: z.array(laneSchema),
-  updatedAt: z.string().datetime(),
+  updatedAt: instantSchema,
 });
 
 export const dashboardSummarySchema = z.object({
   id: idSchema,
   name: z.string(),
   lanes: z.number().int().nonnegative(),
-  updatedAt: z.string().datetime(),
+  updatedAt: instantSchema,
 });
 
 export const createDashboardSchema = z.object({ name: z.string().trim().min(1).max(80) }).strict();
@@ -118,11 +119,11 @@ export const laneResultSchema = z.object({
 });
 
 export const dashboardDataSchema = z.object({
-  from: z.string().datetime(),
-  to: z.string().datetime(),
+  from: instantSchema,
+  to: instantSchema,
   bucket: z.enum(['hour', 'day']),
   tz: z.string(),
-  buckets: z.array(z.string().datetime()),
+  buckets: z.array(instantSchema),
   lanes: z.array(laneResultSchema),
 });
 

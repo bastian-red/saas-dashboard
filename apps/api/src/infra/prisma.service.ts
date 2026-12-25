@@ -15,8 +15,15 @@
  * would see no tenant's rows without a tenant context.
  */
 import { Inject, Injectable, type OnModuleDestroy, type OnModuleInit } from '@nestjs/common';
-import { createPrismaClient, withTenant, type PrismaClient, type TenantTx } from '@saas/db';
+import {
+  createPrismaClient,
+  pingDatabase,
+  withTenant,
+  type PrismaClient,
+  type TenantTx,
+} from '@saas/db';
 
+import { APP_ROLE, BootError } from '../config/boot';
 import { API_CONFIG, type ApiConfig } from '../config/config';
 
 export interface WorkspaceRow {
@@ -68,9 +75,7 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
         >`SELECT tenant_for_customer(${customerId}) AS t`;
         return rows[0]?.t ?? null;
       },
-      ping: async () => {
-        await c.$queryRaw`SELECT 1`;
-      },
+      ping: () => pingDatabase(c),
     };
   }
 
@@ -83,8 +88,24 @@ export class PrismaService implements OnModuleInit, OnModuleDestroy {
     return withTenant(this.client, tenantId, fn, options);
   }
 
+  /**
+   * Ask at boot, so a database that is down stops the process with the reason
+   * instead of failing the first request. `$connect()` would not: it opens nothing.
+   *
+   * The role is asked for as well. boot.ts reads the name in DATABASE_URL, but the
+   * `pg` driver lets a `?user=` in that URL win over it, and only the server knows
+   * whether the role can bypass row-level security.
+   */
   async onModuleInit(): Promise<void> {
-    await this.client.$connect();
+    await pingDatabase(this.client);
+    const [role] = await this.client.$queryRaw<{ name: string; bypass: boolean }[]>`
+      SELECT rolname::text AS name, rolsuper OR rolbypassrls AS bypass
+        FROM pg_roles WHERE rolname = current_user`;
+    if (role?.name !== APP_ROLE || role.bypass) {
+      throw new BootError(
+        `Connected to Postgres as ${role?.name ?? 'an unknown role'}, not as a ${APP_ROLE} that row-level security binds.`,
+      );
+    }
   }
 
   async onModuleDestroy(): Promise<void> {

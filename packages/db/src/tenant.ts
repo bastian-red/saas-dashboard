@@ -11,7 +11,7 @@
  * the policy's `::uuid` cast throw inside every statement, which is a confusing
  * 500 rather than a refusal.
  */
-import type { Prisma, PrismaClient } from '../generated/client';
+import type { Prisma, PrismaClient } from './generated/client';
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/u;
 

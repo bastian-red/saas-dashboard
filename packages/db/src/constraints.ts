@@ -1,10 +1,12 @@
 /**
  * The names Postgres will use when it refuses a write. Catch blocks match on
- * these, never on message text.
+ * these, never on its wording.
+ *
+ * Prisma's own `code` depends on how the write was made, so `errors.ts` reads the
+ * SQLSTATE of the Postgres error underneath instead.
  */
 
-export const PRISMA_UNIQUE_VIOLATION = 'P2002';
-export const PRISMA_FOREIGN_KEY_VIOLATION = 'P2003';
+/** A write that expected a row and found none. The one code Prisma raises by itself. */
 export const PRISMA_NOT_FOUND = 'P2025';
 
 export const PG_UNIQUE_VIOLATION = '23505';
@@ -25,11 +27,4 @@ export const UNIQUE_INDEXES = Object.freeze({
   TENANT_SLUG_UNIQUE,
   INVITE_TOKEN_UNIQUE,
   API_KEY_HASH_UNIQUE,
-});
-
-export const UNIQUE_INDEX_COLUMNS: Readonly<Record<string, readonly string[]>> = Object.freeze({
-  [USER_EMAIL_UNIQUE]: Object.freeze(['email']),
-  [TENANT_SLUG_UNIQUE]: Object.freeze(['slug']),
-  [INVITE_TOKEN_UNIQUE]: Object.freeze(['token_hash']),
-  [API_KEY_HASH_UNIQUE]: Object.freeze(['key_hash']),
 });

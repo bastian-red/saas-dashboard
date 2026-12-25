@@ -1,5 +1,7 @@
 import { z } from 'zod';
 
+import { instantSchema } from './primitives';
+
 /**
  * The health shape, shared by the api, ingest and aggregator services so the
  * `/status` page and the E2E suite parse what each one actually sends.
@@ -39,7 +41,7 @@ export const unreachableSchema = z.object({
 });
 
 export const statusSchema = z.object({
-  checkedAt: z.string().datetime(),
+  checkedAt: instantSchema,
   services: z.array(z.union([healthSchema, unreachableSchema])),
 });
 

@@ -8,13 +8,7 @@
 import { randomUUID } from 'node:crypto';
 
 import { Injectable } from '@nestjs/common';
-import {
-  isCheckViolation,
-  isUniqueViolation,
-  TENANT_SLUG_UNIQUE,
-  violatedConstraint,
-  violatedUniqueIndex,
-} from '@saas/db';
+import { isCheckViolation, TENANT_SLUG_UNIQUE, violatedUniqueIndex } from '@saas/db';
 import {
   canAssign,
   DomainError,
@@ -78,13 +72,7 @@ export class WorkspacesService {
         await tx.membership.create({ data: { tenantId, userId: user.id, role: 'owner' } });
       });
     } catch (error) {
-      // Not violatedUniqueIndex(error, TENANT_SLUG_UNIQUE): under row-level
-      // security Postgres withholds the conflicting key from the error (the
-      // caller may not see the row it collided with), so Prisma reports
-      // `target: null` and no column-based check can match. In this
-      // transaction the tenant id is a fresh UUID and the membership is new, so
-      // a unique violation here can only be the slug.
-      if (isUniqueViolation(error) || violatedUniqueIndex(error, TENANT_SLUG_UNIQUE)) {
+      if (violatedUniqueIndex(error, TENANT_SLUG_UNIQUE)) {
         throw new DomainError('CONFLICT', `The address /w/${input.slug} is taken.`, {
           field: 'slug',
         });
@@ -175,7 +163,7 @@ export class WorkspacesService {
           joinedAt: m.createdAt.toISOString(),
         };
       } catch (error) {
-        if (isCheckViolation(error) || violatedConstraint(error, 'memberships_keep_an_owner')) {
+        if (isCheckViolation(error)) {
           throw new DomainError(
             'UNPROCESSABLE',
             'A workspace must keep at least one owner. Make someone else an owner first.',
@@ -202,7 +190,7 @@ export class WorkspacesService {
           where: { tenantId_userId: { tenantId: ctx.tenantId, userId } },
         });
       } catch (error) {
-        if (isCheckViolation(error) || violatedConstraint(error, 'memberships_keep_an_owner')) {
+        if (isCheckViolation(error)) {
           throw new DomainError('UNPROCESSABLE', 'A workspace must keep at least one owner.');
         }
         throw error;

@@ -26,8 +26,8 @@ export const nameSchema = z.string().trim().min(1).max(80);
  */
 export const passwordSchema = z.string().min(12).max(200);
 
-/** A tenant id: a v4 UUID, because RLS policies compare it as `uuid`. */
-export const tenantIdSchema = z.string().uuid();
+/** A tenant id: a UUID, because RLS policies compare it as `uuid`. */
+export const tenantIdSchema = z.guid();
 
 /**
  * A workspace slug, as it appears in the app's URLs (`/w/acme/...`). Lowercase so
@@ -43,8 +43,21 @@ export const hexColourSchema = z
   .regex(/^#[0-9a-fA-F]{6}$/u, 'a colour like #5a4590')
   .transform((v) => v.toLowerCase());
 
+/** Seconds may be left out, which zod only accepts as a precision of its own. */
+function isInstant(value: string, offset = false): boolean {
+  return (
+    z.iso.datetime({ offset }).safeParse(value).success ||
+    z.iso.datetime({ offset, precision: -1 }).safeParse(value).success
+  );
+}
+
 /** An ISO 8601 instant. Always UTC on the wire; rendering picks a zone. */
-export const instantSchema = z.string().datetime();
+export const instantSchema = z.string().refine((v) => isInstant(v), 'Invalid datetime');
+
+/** The same, with the sender's own offset allowed: `+02:00` or `+0200`. */
+export const offsetInstantSchema = z
+  .string()
+  .refine((v) => isInstant(v.replace(/([+-]\d{2})(\d{2})$/u, '$1:$2'), true), 'Invalid datetime');
 
 export type Id = z.infer<typeof idSchema>;
 export type TenantId = z.infer<typeof tenantIdSchema>;

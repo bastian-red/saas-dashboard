@@ -209,6 +209,7 @@ sed -i "s|^AUTH_SECRET=|AUTH_SECRET=$(openssl rand -base64 32)|" .env
 sed -i "s|^BILLING_MOCK_SECRET=|BILLING_MOCK_SECRET=$(openssl rand -base64 32)|" .env
 
 docker compose -f infra/docker-compose.yml up -d   # Postgres :5443, Redis :6389
+pnpm db:generate                                   # the Prisma client
 pnpm db:deploy                                     # migrations as saas_owner, then saas_app's password
 pnpm db:seed                                       # 2 workspaces, 3 people, ~82,000 events over 90 days
 
@@ -246,13 +247,13 @@ four processes with no configuration.
 
 | Lane                       | Command                    | Count                                      | What it needs                       |
 | -------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------- |
-| Gate (pre-commit)          | `pnpm test`                | 385 tests                                  | nothing; seconds                    |
+| Gate (pre-commit)          | `pnpm test`                | 490 tests                                  | nothing; seconds                    |
 | Environment contract       | `pnpm env:contract`        | source, `.env.example`, `turbo.json` agree | nothing                             |
-| Integration                | `./scripts/integration.sh` | 49 tests                                   | Postgres, Redis; runs as `saas_app` |
+| Integration                | `./scripts/integration.sh` | 59 tests                                   | Postgres, Redis; runs as `saas_app` |
 | Ingest load                | `./scripts/loadtest.sh`    | 2 measurements                             | Postgres, Redis                     |
 | Seed determinism + recount | `pnpm db:seed:check`       | 2 workspaces                               | a database                          |
 | Dev smoke                  | `./scripts/dev-smoke.sh`   | the documented `pnpm dev`, env stripped    | datastores up                       |
-| E2E + accessibility        | `./scripts/e2e.sh`         | 74 tests (37 x Chromium, Firefox)          | datastores up                       |
+| E2E + accessibility        | `./scripts/e2e.sh`         | 100 tests (50 x Chromium, Firefox)         | datastores up                       |
 | Demo GIF                   | `./scripts/demo-gif.sh`    | 7 frames                                   | ffmpeg, ImageMagick                 |
 
 The integration and load lanes use their own databases (`saas_it`, `saas_load`) and Redis indexes.

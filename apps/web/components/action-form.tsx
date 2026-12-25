@@ -1,9 +1,10 @@
 'use client';
 
-import { useActionState, type ReactNode } from 'react';
+import { useActionState, useEffect, useRef, type ReactNode } from 'react';
 import { useFormStatus } from 'react-dom';
 
 import { IDLE, type FormState } from '../lib/form-state';
+import { keepFields } from '../lib/submit-form';
 
 type Action = (previous: FormState, form: FormData) => Promise<FormState>;
 
@@ -29,8 +30,19 @@ export function ActionForm({
   readonly label?: string;
 }) {
   const [state, formAction] = useActionState(action, IDLE);
+  const form = useRef<HTMLFormElement>(null);
+  // A saved form starts over from what the server now holds; a refused one is kept.
+  useEffect(() => {
+    if (state !== IDLE && state.error === null) form.current?.reset();
+  }, [state]);
   return (
-    <form className={className} action={formAction} aria-label={label}>
+    <form
+      ref={form}
+      className={className}
+      action={formAction}
+      onSubmit={keepFields(formAction)}
+      aria-label={label}
+    >
       {Object.entries(hidden).map(([name, value]) => (
         <input key={name} type="hidden" name={name} value={value} />
       ))}

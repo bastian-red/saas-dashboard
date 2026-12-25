@@ -18,7 +18,7 @@
     "start": "node dist/main.js",
     "typecheck": "tsc -p tsconfig.json --noEmit && tsc -p tsconfig.test.json",
     "test": "vitest run",
-    "test:integration": "vitest run --config vitest.integration.config.ts"
+    "test:integration": "vitest run --config vitest.integration.config.mts"
   },
   "dependencies": {
     "@saas/query-engine": "workspace:*",
@@ -28,10 +28,11 @@
   "devDependencies": {
     "@saas/config": "workspace:*",
     "@saas/ingest": "workspace:*",
-    "@types/node": "^20.17.6",
+    "@types/node": "^24.0.0",
     "@types/pg": "^8.11.10",
     "tsx": "^4.23.16",
     "typescript": "^5.6.3",
-    "vitest": "^2.1.8"
+    "vite": "^8.4.5",
+    "vitest": "^5.1.2"
   }
 }

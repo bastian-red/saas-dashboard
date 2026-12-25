@@ -48,6 +48,18 @@ describe('authoriseRequest', () => {
 describe('ZodPipe', () => {
   const schema = z.object({ title: z.string().min(3), folderId: z.string().nullable() });
 
+  it('names the missing fields when the request had no body at all', () => {
+    const pipe = new ZodPipe(z.object({ email: z.string(), password: z.string() }));
+    try {
+      pipe.transform(undefined, { type: 'body' });
+      expect.unreachable();
+    } catch (error) {
+      expect((error as BadRequestException).getResponse()).toEqual(
+        invalidBody(['email', 'password']),
+      );
+    }
+  });
+
   it('returns the parsed value', () => {
     const pipe = new ZodPipe(schema);
     expect(pipe.transform({ title: 'Notes', folderId: null })).toEqual({
