@@ -198,8 +198,15 @@ await drive(fleet, 100, 2);
 {
   const probe = fleet[0];
   const before = probe.latencies.length;
-  for (let i = 0; i < 100; i += 1) await send(probe);
+  // At half the plan's rate. Back to back, a fast runner spends the plan's burst
+  // of 2,000 events here, and the first measured batch is refused with a 429.
+  for (let i = 0; i < 100; i += 1) {
+    await send(probe);
+    await new Promise((r) => setTimeout(r, 50));
+  }
   const idle = probe.latencies.slice(before);
+  if (idle.length !== 100)
+    fail(`idle: ${String(100 - idle.length)} of 100 batches were not accepted`);
   report.idle = { p50: +pct(idle, 50).toFixed(2), p99: +pct(idle, 99).toFixed(2) };
   console.log(`loadtest: idle, one batch at a time: ${JSON.stringify(report.idle)}`);
 }
