@@ -63,8 +63,10 @@ fi
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
 # The specs sign in to the same few seeded accounts dozens of times. Only this limit is
-# lifted, and the integration lane spends it.
+# lifted, and the integration lane spends it. The one per visitor is the documented one,
+# whatever an old .env says: auth.spec.ts runs it out.
 export RATE_LIMIT_ACCOUNT=100000
+export RATE_LIMIT_AUTH=10
 
 [[ -n "${AUTH_SECRET:-}" ]] || export AUTH_SECRET=ci-secret-at-least-32-characters-long
 [[ -n "${BILLING_MOCK_SECRET:-}" ]] || export BILLING_MOCK_SECRET=ci-billing-mock-secret-32-chars-x
