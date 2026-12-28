@@ -37,6 +37,7 @@
     "INGEST_PORT",
     "INGEST_PUBLIC_URL",
     "PORT",
+    "RATE_LIMIT_ACCOUNT",
     "RATE_LIMIT_AUTH",
     "RATE_LIMIT_GLOBAL",
     "RATE_LIMIT_INVITE",
@@ -83,6 +84,15 @@
     "test": {
       "dependsOn": ["^build"],
       "outputs": ["coverage/**"]
+    },
+    // Its build writes the generated client again, and reading it halfway fails with
+    // "Cannot find module". Both of these read it, so they wait.
+    "@saas/db#test": {
+      "dependsOn": ["^build", "build"],
+      "outputs": ["coverage/**"]
+    },
+    "@saas/db#typecheck": {
+      "dependsOn": ["^build", "build"]
     },
     "test:integration": {
       "dependsOn": ["^build"],

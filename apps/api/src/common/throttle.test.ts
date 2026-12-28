@@ -11,6 +11,10 @@ import { Budget, budgetOf, throttlers, trackerFor } from './throttle';
 class Probe {
   @Budget('auth')
   @Get()
+  signUp(): void {}
+
+  @Budget('sign-in')
+  @Get()
   signIn(): void {}
 
   @Budget('invite')
@@ -21,8 +25,9 @@ class Probe {
   list(): void {}
 }
 
-function contextFor(handler: keyof Probe): ExecutionContext {
+function contextFor(handler: keyof Probe, email = 'ana@x.co'): ExecutionContext {
   return {
+    switchToHttp: () => ({ getRequest: () => ({ body: { email } }) }),
     getHandler: () => Probe.prototype[handler],
     getClass: () => Probe,
   } as unknown as ExecutionContext;
@@ -31,18 +36,21 @@ function contextFor(handler: keyof Probe): ExecutionContext {
 const SECRET = 'a-test-secret-of-sufficient-length';
 const CONFIG = {
   rateLimitGlobal: 240,
-  rateLimitAuth: 5,
+  rateLimitAuth: 10,
+  rateLimitAccount: 20,
+  demoPinnedUsers: ['demo@x.co'] as readonly string[],
   rateLimitInvite: 20,
   authSecret: SECRET,
 } as ApiConfig;
 
 describe('throttlers', () => {
-  const [general, auth, invite] = throttlers(CONFIG);
+  const [general, auth, account, invite] = throttlers(CONFIG);
 
   it('applies the auth budget to auth routes ONLY', () => {
     // The bug this file exists to prevent: in @nestjs/throttler v6 every named
     // throttler applies to every route unless it skips. Without `skipIf`, the
-    // five-per-minute auth budget would limit the dashboards too.
+    // ten-per-minute auth budget would limit the dashboards too.
+    expect(auth!.skipIf!(contextFor('signUp'))).toBe(false);
     expect(auth!.skipIf!(contextFor('signIn'))).toBe(false);
     expect(auth!.skipIf!(contextFor('list'))).toBe(true);
     expect(auth!.skipIf!(contextFor('create'))).toBe(true);
@@ -52,6 +60,21 @@ describe('throttlers', () => {
     expect(invite!.skipIf!(contextFor('create'))).toBe(false);
     expect(invite!.skipIf!(contextFor('list'))).toBe(true);
     expect(invite!.skipIf!(contextFor('signIn'))).toBe(true);
+  });
+
+  it('counts sign-ins by the account they are for, however it is written', async () => {
+    expect(account!.skipIf!(contextFor('signIn'))).toBe(false);
+    expect(account!.skipIf!(contextFor('signUp'))).toBe(true);
+    expect(account!.skipIf!(contextFor('list'))).toBe(true);
+    const key = (email: string) =>
+      account!.getTracker!({ body: { email } }, contextFor('signIn')) as unknown as string;
+    expect(key(' Ana@x.co')).toBe(key('ana@x.co'));
+    expect(key('ben@x.co')).not.toBe(key('ana@x.co'));
+    expect(key('ana@x.co')).not.toContain('ana');
+  });
+
+  it('gives the published demo login no budget of its own to run out of', () => {
+    expect(account!.skipIf!(contextFor('signIn', 'Demo@x.co'))).toBe(true);
   });
 
   it('applies the general budget everywhere', () => {

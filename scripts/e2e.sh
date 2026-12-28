@@ -62,6 +62,9 @@ fi
 
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
+# The specs sign in to the same few seeded accounts dozens of times. Only this limit is
+# lifted, and the integration lane spends it.
+export RATE_LIMIT_ACCOUNT=100000
 
 [[ -n "${AUTH_SECRET:-}" ]] || export AUTH_SECRET=ci-secret-at-least-32-characters-long
 [[ -n "${BILLING_MOCK_SECRET:-}" ]] || export BILLING_MOCK_SECRET=ci-billing-mock-secret-32-chars-x

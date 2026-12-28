@@ -64,7 +64,7 @@ describe('sign up and the auth budget', () => {
 
     const address = randomAddress();
     const statuses = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 11; i += 1) {
       statuses.push(
         (
           await call(harness, 'POST', '/auth/sign-in', {
@@ -75,7 +75,7 @@ describe('sign up and the auth budget', () => {
         ).status,
       );
     }
-    expect(statuses).toEqual([400, 400, 400, 400, 400, 429]);
+    expect(statuses).toEqual([...Array<number>(10).fill(400), 429]);
     expect((await call(harness, 'GET', '/workspaces', { user: owner, address })).status).toBe(200);
     expect((await call(harness, 'GET', '/health', { user: null, address })).status).toBe(200);
   });
@@ -86,27 +86,28 @@ describe('the address an anonymous budget is keyed on', () => {
     call(harness, 'POST', '/auth/sign-in', {
       user: null,
       ...opts,
-      body: { email: 'nobody@saas.test', password: 'wrong-password-123' },
+      // An account of its own: those have a budget too.
+      body: { email: `${randomAddress()}@saas.test`, password: 'wrong-password-123' },
     });
 
   it('is the signed browser address when the web server vouches for one, over x-forwarded-for', async () => {
-    // One x-forwarded-for, six vouched-for browsers: six separate budgets. Without
-    // the signature this is one caller, refused on its sixth try.
+    // One x-forwarded-for, eleven vouched-for browsers: eleven separate budgets. Without
+    // the signature this is one caller, refused on its eleventh try.
     const shared = randomAddress();
     const distinct = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 11; i += 1) {
       distinct.push((await signIn({ address: shared, signedAddress: randomAddress() })).status);
     }
-    expect(distinct).toEqual([400, 400, 400, 400, 400, 400]);
+    expect(distinct).toEqual(Array<number>(11).fill(400));
 
-    // And the reverse: one vouched-for browser behind six forwarded addresses is
+    // And the reverse: one vouched-for browser behind eleven forwarded addresses is
     // still one browser.
     const browser = randomAddress();
     const same = [];
-    for (let i = 0; i < 6; i += 1) {
+    for (let i = 0; i < 11; i += 1) {
       same.push((await signIn({ address: randomAddress(), signedAddress: browser })).status);
     }
-    expect(same).toEqual([400, 400, 400, 400, 400, 429]);
+    expect(same).toEqual([...Array<number>(10).fill(400), 429]);
   });
 });
 
@@ -316,5 +317,23 @@ describe('branding', () => {
         })
       ).status,
     ).toBe(200);
+  });
+});
+
+describe('the budget of one account', () => {
+  it('runs out whatever address the guesses come from, and leaves the next account alone', async () => {
+    const guess = async (email: string) =>
+      (
+        await call(harness, 'POST', '/auth/sign-in', {
+          user: null,
+          body: { email, password: 'not-the-password' },
+        })
+      ).status;
+    const target = `target-${randomAddress()}@example.com`;
+    const statuses: number[] = [];
+    for (let n = 0; n < 21; n += 1) statuses.push(await guess(target));
+    expect(statuses).toEqual([...Array<number>(20).fill(400), 429]);
+    expect(await guess(target.toUpperCase())).toBe(429);
+    expect(await guess(`other-${randomAddress()}@example.com`)).toBe(400);
   });
 });

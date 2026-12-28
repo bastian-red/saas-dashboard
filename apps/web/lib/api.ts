@@ -57,15 +57,16 @@ interface RequestOptions {
 }
 
 /**
- * The browser's address as this server received it: the first entry of an
- * incoming `x-forwarded-for` (a proxy in front of Next), else `x-real-ip`.
+ * The browser's address as this server received it: the last entry of
+ * `x-forwarded-for`, which the proxy in front of Next wrote (the ones before it are
+ * whatever the visitor sent), else `x-real-ip`.
  * Null when neither exists, which is local development, where the API then sees
  * this server's address -- correct, since there is only one browser.
  */
 async function clientAddress(): Promise<string | null> {
   try {
     const incoming = await headers();
-    const forwarded = incoming.get('x-forwarded-for')?.split(',')[0]?.trim();
+    const forwarded = incoming.get('x-forwarded-for')?.split(',').at(-1)?.trim();
     return forwarded || incoming.get('x-real-ip') || null;
   } catch {
     // Outside a request (a build-time render): no browser, no address.

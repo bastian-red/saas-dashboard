@@ -24,20 +24,25 @@
  * write it. Counters are per budget, not per route, so splitting a flood across
  * two routes buys nothing.
  */
+import { createHash } from 'node:crypto';
+
 import { SetMetadata, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { ThrottlerOptions, ThrottlerStorage } from '@nestjs/throttler';
-import { DomainError } from '@saas/shared';
+import {
+  ThrottlerStorageService,
+  type ThrottlerOptions,
+  type ThrottlerStorage,
+} from '@nestjs/throttler';
 import { CLIENT_ADDRESS_HEADER, verifyClientAddress } from '@saas/shared/server';
 import type { Request } from 'express';
 
 import type { ApiConfig } from '../config/config';
-import { OUTAGE } from './domain-error.filter';
 import type { RequestWithUser } from './session.guard';
 
 export const BUDGET = 'links:budget';
 
-export type BudgetName = 'auth' | 'invite';
+/** `sign-in` spends the `auth` budget and, besides, the one of the account it is for. */
+export type BudgetName = 'sign-in' | 'auth' | 'invite';
 
 /** Opt a route into a special budget, on top of the general one. */
 export const Budget = (name: BudgetName): MethodDecorator => SetMetadata(BUDGET, name);
@@ -66,27 +71,23 @@ export function trackerFor(
   return `ip:${vouched ?? request.ip ?? 'unknown'}`;
 }
 
+/** The account a sign-in is for. Hashed: a rate-limit key is no place to keep an email. */
+function accountOf(request: Record<string, unknown>): string {
+  return createHash('sha256').update(emailOf(request)).digest('hex');
+}
+
+function emailOf(request: Record<string, unknown>): string {
+  const email = (request.body as { email?: unknown } | undefined)?.email;
+  return typeof email === 'string' ? email.trim().toLowerCase() : '';
+}
+
 /**
- * What each budget does while Redis, which holds the counters, is away.
- *
- * The general budget fails open. It guards against load, its callers are signed
- * in, and dashboards need only Postgres, so refusing would turn a lost counter
- * into a lost product. `auth` and `invite` fail closed, with a 503: they are what
- * stops somebody guessing passwords or mailing strangers, and an outage must not
- * be the moment to do it.
+ * The demo login, whose password is on the sign-in page. There is nothing to guess, and a
+ * budget of its own would let one visitor shut the demo for the rest.
  */
-export function throughOutages(storage: ThrottlerStorage): ThrottlerStorage {
-  return {
-    async increment(key, ttl, limit, blockDuration, name) {
-      try {
-        return await storage.increment(key, ttl, limit, blockDuration, name);
-      } catch (error) {
-        console.error(`[api] the ${name} budget cannot be counted:`, (error as Error).message);
-        if (name !== 'default') throw new DomainError('UNAVAILABLE', OUTAGE);
-        return { totalHits: 0, timeToExpire: 0, isBlocked: false, timeToBlockExpire: 0 };
-      }
-    },
-  };
+function isPublished(context: ExecutionContext, config: ApiConfig): boolean {
+  const request = context.switchToHttp().getRequest<Record<string, unknown>>();
+  return config.demoPinnedUsers.includes(emailOf(request));
 }
 
 const MINUTE = 60_000;
@@ -105,7 +106,19 @@ export function throttlers(config: ApiConfig): ThrottlerOptions[] {
       ...common,
       name: 'auth',
       limit: config.rateLimitAuth,
-      skipIf: (context) => budgetOf(context) !== 'auth',
+      skipIf: (context) => !['auth', 'sign-in'].includes(budgetOf(context) ?? ''),
+    },
+    // By the account being tried, whatever address the attempts come from: a guesser with a
+    // thousand addresses has a thousand `auth` budgets and one of these. It slows the
+    // guessing and never locks the account, because a stranger could use a lock against
+    // its owner.
+    {
+      ...common,
+      name: 'account',
+      ttl: 15 * MINUTE,
+      limit: config.rateLimitAccount,
+      getTracker: accountOf,
+      skipIf: (context) => budgetOf(context) !== 'sign-in' || isPublished(context, config),
     },
     {
       ...common,
@@ -114,4 +127,38 @@ export function throttlers(config: ApiConfig): ThrottlerOptions[] {
       skipIf: (context) => budgetOf(context) !== 'invite',
     },
   ];
+}
+
+/**
+ * How long Redis is left alone after it fails. One that hangs costs a second each time it is
+ * asked, and a request asks once per budget.
+ */
+const ASK_AGAIN_MS = 5_000;
+
+/**
+ * The budgets while Redis is down: counted in this process instead.
+ *
+ * Neither open nor closed. Refusing everything would take the API down with a
+ * counter; letting everything through would leave sign-in open to password
+ * guessing for as long as the outage lasts. The counts start at zero and each replica
+ * keeps its own, so the limit is looser for a while, but there is always one.
+ */
+export class FallbackThrottlerStorage implements ThrottlerStorage {
+  private readonly local = new ThrottlerStorageService();
+  private askAgainAt = 0;
+
+  constructor(private readonly shared: ThrottlerStorage) {}
+
+  async increment(
+    ...args: Parameters<ThrottlerStorage['increment']>
+  ): ReturnType<ThrottlerStorage['increment']> {
+    if (Date.now() < this.askAgainAt) return this.local.increment(...args);
+    try {
+      return await this.shared.increment(...args);
+    } catch {
+      this.askAgainAt = Date.now() + ASK_AGAIN_MS;
+      // Not logged per request: the Redis client already reports the outage.
+      return this.local.increment(...args);
+    }
+  }
 }

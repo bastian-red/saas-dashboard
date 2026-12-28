@@ -17,6 +17,9 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
+# The documented sign-in budgets, whatever this machine's .env says: the tests count them.
+export RATE_LIMIT_AUTH=10
+export RATE_LIMIT_ACCOUNT=20
 
 APP_BASE="${DATABASE_URL:-postgresql://saas_app:saas_app_dev_password@localhost:5443/saas?schema=public}"
 OWNER_BASE="${DIRECT_DATABASE_URL:-postgresql://saas_owner:saas_owner@localhost:5443/saas?schema=public}"

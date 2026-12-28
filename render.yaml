@@ -59,7 +59,9 @@ services:
       - key: RATE_LIMIT_GLOBAL
         value: 240
       - key: RATE_LIMIT_AUTH
-        value: 5
+        value: 10
+      - key: RATE_LIMIT_ACCOUNT
+        value: 20
       - key: RATE_LIMIT_INVITE
         value: 20
       # Measured on Render: at 3, req.ip is the address that really connected.

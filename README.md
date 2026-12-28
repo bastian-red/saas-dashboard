@@ -99,8 +99,8 @@ stored once and its quota refunded. While Postgres or Redis is away the answer i
 (`apps/api/test/outage.test.ts`).
 
 The API answers the same `503` without Postgres. Without Redis, dashboards still load, because they
-need only Postgres. Signing in and inviting answer `503`, because the counters that limit password
-guessing are in Redis.
+need only Postgres, and the limits on signing in and inviting are counted in the API's own memory
+until Redis is back.
 
 ### Measured
 
@@ -255,7 +255,7 @@ four processes with no configuration.
 | -------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------- |
 | Gate (pre-commit)          | `pnpm test`                | 505 tests                                  | nothing; seconds                    |
 | Environment contract       | `pnpm env:contract`        | source, `.env.example`, `turbo.json` agree | nothing                             |
-| Integration                | `./scripts/integration.sh` | 72 tests                                   | Postgres, Redis; runs as `saas_app` |
+| Integration                | `./scripts/integration.sh` | 75 tests                                   | Postgres, Redis; runs as `saas_app` |
 | Ingest load                | `./scripts/loadtest.sh`    | 2 measurements                             | Postgres, Redis                     |
 | Seed determinism + recount | `pnpm db:seed:check`       | 2 workspaces                               | a database                          |
 | Dev smoke                  | `./scripts/dev-smoke.sh`   | the documented `pnpm dev`, env stripped    | datastores up                       |
@@ -314,7 +314,8 @@ What a public deployment changes, and the mechanism that holds each:
   counter keyed on rotating proxy addresses and never filled, at 4 a direct caller chose its own
   address, at 3 it is the address that really connected. So a caller that skips the web server is
   limited where it stands (`apps/api/test/workspaces.test.ts`, "the address an anonymous budget is
-  keyed on").
+  keyed on"). One account also gets twenty sign-ins per fifteen minutes from any address, except
+  the published demo login, which has nothing to guess and must not shut for the next visitor.
 - **The data stays current.** The seed anchors 90 days of events to the hour it runs, so
   `.github/workflows/demo-reseed.yml` applies migrations and reseeds every day (9 to 18
   minutes on Neon free, most of it the aggregator's own rollup code).

@@ -63,6 +63,8 @@ export interface ApiConfig {
   aggregatorInternalUrl: string;
   rateLimitGlobal: number;
   rateLimitAuth: number;
+  /** Sign-ins to one account, from anywhere, per fifteen minutes. */
+  rateLimitAccount: number;
   rateLimitInvite: number;
   /**
    * Proxies in front of this API whose `x-forwarded-for` entries are trusted,
@@ -111,6 +113,7 @@ const ENV_NAMES: Record<string, string> = {
   aggregatorInternalUrl: 'AGGREGATOR_INTERNAL_URL',
   rateLimitGlobal: 'RATE_LIMIT_GLOBAL',
   rateLimitAuth: 'RATE_LIMIT_AUTH',
+  rateLimitAccount: 'RATE_LIMIT_ACCOUNT',
   rateLimitInvite: 'RATE_LIMIT_INVITE',
   trustProxyHops: 'TRUST_PROXY_HOPS',
   demoPinnedUsers: 'DEMO_PINNED_USERS',
@@ -147,6 +150,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     aggregatorInternalUrl: httpUrl.transform((v) => v.replace(/\/+$/u, '')),
     rateLimitGlobal: positiveInt,
     rateLimitAuth: positiveInt,
+    rateLimitAccount: positiveInt.default(20),
     rateLimitInvite: positiveInt,
     trustProxyHops: positiveInt.pipe(z.number().max(5, 'more than 5 hops is a misconfiguration')),
     demoPinnedUsers: z
@@ -177,6 +181,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): ApiConfig {
     aggregatorInternalUrl: env.AGGREGATOR_INTERNAL_URL,
     rateLimitGlobal: env.RATE_LIMIT_GLOBAL,
     rateLimitAuth: env.RATE_LIMIT_AUTH,
+    rateLimitAccount: env.RATE_LIMIT_ACCOUNT,
     rateLimitInvite: env.RATE_LIMIT_INVITE,
     trustProxyHops: blankToUndefined(env.TRUST_PROXY_HOPS) ?? '1',
     demoPinnedUsers: env.DEMO_PINNED_USERS ?? '',

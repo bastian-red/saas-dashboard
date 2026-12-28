@@ -23,6 +23,7 @@ import {
   eventually,
   newUser,
   newWorkspace,
+  randomAddress,
   REDIS_URL,
   type Harness,
 } from './support';
@@ -331,14 +332,24 @@ describe('Postgres or Redis goes away', () => {
       redis.cut();
       await sleep(500);
       for (const refused of [
-        await signIn(api),
-        await ask(api, `/workspaces/${ws.slug}/invites`, { email: 'a@saas.test', role: 'viewer' }),
         // The month's usage is a counter in Redis, so there is no answer to give.
         await ask(api, `/workspaces/${ws.slug}/billing`),
       ]) {
         expect([refused.status, refused.headers.get('retry-after')]).toEqual([503, '5']);
         expect(await refused.json()).toMatchObject({ code: 'UNAVAILABLE' });
       }
+      // Counted in this process meanwhile: people can sign in, and guessing still ends.
+      const signedAddress = randomAddress();
+      const attempts: number[] = [];
+      for (let n = 0; n < 11; n += 1) {
+        const body = { email: `${n}-${signedAddress}@saas.test`, password: 'not the password' };
+        const guess = call({ ...harness, base: api.base }, 'POST', '/auth/sign-in', {
+          signedAddress,
+          body,
+        });
+        attempts.push((await guess).status);
+      }
+      expect(attempts).toEqual([...Array<number>(10).fill(400), 429]);
       // The key is revoked in Postgres; that ingest could not be told is no reason to say no.
       const { id } = (await (
         await ask(api, `/workspaces/${ws.slug}/api-keys`, { name: 'to revoke' })
