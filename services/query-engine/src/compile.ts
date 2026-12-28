@@ -5,12 +5,12 @@ import type { LaneSpec } from '@saas/shared';
  *
  * Two paths, chosen by what the rollups can answer:
  *
- * - ROLLUP: no filters, and not (unique users broken down by a property). Reads
+ * - ROLLUP: no filters, and only a count broken down by a property. Reads
  *   event_hours / event_dim_hours / event_sum_hours: hundreds of rows per lane
  *   whatever the event volume. This is the path the 300 ms dashboard budget is
  *   about.
- * - RAW: anything with a filter, or unique users per breakdown value. The
- *   rollups hold one dimension at a time, so "plan = pro, by country" needs the
+ * - RAW: anything with a filter, or unique users or a sum per breakdown value. The
+ *   rollups hold one dimension at a time, and only its count, so "plan = pro, by country" needs the
  *   events themselves. Bounded by the (tenant_id, event, at) index and the
  *   range; measured separately.
  *
@@ -61,7 +61,7 @@ function bucketExpr(column: string, w: Window, p: Params): string {
 
 export function pathFor(spec: LaneSpec): Path {
   if (spec.filters.length > 0) return 'raw';
-  if (spec.metric === 'unique_users' && spec.breakdown !== null) return 'raw';
+  if (spec.metric !== 'count' && spec.breakdown !== null) return 'raw';
   return 'rollup';
 }
 

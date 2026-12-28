@@ -176,6 +176,23 @@ const send = (service: Service, body = event()) =>
     signal: AbortSignal.timeout(5000),
   });
 
+const ask = (
+  service: Service,
+  path: string,
+  body?: unknown,
+  method = body === undefined ? 'GET' : 'POST',
+) =>
+  fetch(`${service.base}${path}`, {
+    method,
+    headers: { authorization: bearer(owner), 'content-type': 'application/json' },
+    body: body === undefined ? null : JSON.stringify(body),
+    signal: AbortSignal.timeout(5000),
+  });
+
+/** A wrong password: 400 when it could be checked. */
+const signIn = (service: Service) =>
+  ask(service, '/auth/sign-in', { email: owner.email, password: 'not the password' });
+
 const stored = async (): Promise<number> => {
   const [row] = await harness.db.$queryRaw<{ n: number }[]>`
     SELECT count(*)::int AS n FROM events WHERE tenant_id = ${ws.id}::uuid`;
@@ -267,6 +284,75 @@ describe('Postgres or Redis goes away', () => {
     expect(aggregator.child.exitCode, aggregator.output()).toBeNull();
     await healthy(aggregator);
     expect(await stop(aggregator)).toBe(0);
+  });
+
+  it('the API answers 503 without Postgres, stays up, and recovers by itself', async () => {
+    const api = await start('api');
+    const statuses = new Set<number>();
+    const read = async () => {
+      const r = await ask(api, `/workspaces/${ws.slug}/dashboards`);
+      statuses.add(r.status);
+      return r.status;
+    };
+    const traffic = load(read);
+    try {
+      await sleep(300);
+      postgres.cut();
+      await sleep(500);
+      for (const refused of [
+        await ask(api, `/workspaces/${ws.slug}/dashboards`),
+        await ask(api, '/workspaces', { name: 'No', slug: `no-${randomUUID().slice(0, 8)}` }),
+        await signIn(api),
+      ]) {
+        expect([refused.status, refused.headers.get('retry-after')]).toEqual([503, '5']);
+        expect(await refused.json()).toEqual({
+          code: 'UNAVAILABLE',
+          message: 'The service cannot reach its data right now. Try again in a moment.',
+        });
+      }
+      expect((await fetch(`${api.base}/health`)).status).toBe(503);
+    } finally {
+      await postgres.restore();
+    }
+    await healthy(api);
+    await sleep(300);
+    await traffic.end();
+    expect(statuses).toEqual(new Set([200, 503]));
+    expect(await read()).toBe(200);
+    expect((await signIn(api)).status).toBe(400);
+    expect(await stop(api)).toBe(0);
+  });
+
+  it('without Redis dashboards still load, and nobody can guess passwords', async () => {
+    const api = await start('api');
+    const traffic = load(async () => (await ask(api, `/workspaces/${ws.slug}/dashboards`)).status);
+    try {
+      await sleep(300);
+      redis.cut();
+      await sleep(500);
+      for (const refused of [
+        await signIn(api),
+        await ask(api, `/workspaces/${ws.slug}/invites`, { email: 'a@saas.test', role: 'viewer' }),
+        // The month's usage is a counter in Redis, so there is no answer to give.
+        await ask(api, `/workspaces/${ws.slug}/billing`),
+      ]) {
+        expect([refused.status, refused.headers.get('retry-after')]).toEqual([503, '5']);
+        expect(await refused.json()).toMatchObject({ code: 'UNAVAILABLE' });
+      }
+      // The key is revoked in Postgres; that ingest could not be told is no reason to say no.
+      const { id } = (await (
+        await ask(api, `/workspaces/${ws.slug}/api-keys`, { name: 'to revoke' })
+      ).json()) as { id: string };
+      const revoked = await ask(api, `/workspaces/${ws.slug}/api-keys/${id}`, undefined, 'DELETE');
+      expect(revoked.status).toBe(204);
+    } finally {
+      await redis.restore();
+    }
+    await healthy(api);
+    await traffic.end();
+    expect(new Set(traffic.statuses)).toEqual(new Set([200]));
+    expect((await signIn(api)).status).toBe(400);
+    expect(await stop(api)).toBe(0);
   });
 
   it('the API stops cleanly when Redis is already gone', async () => {

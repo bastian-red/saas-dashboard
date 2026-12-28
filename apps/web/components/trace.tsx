@@ -121,7 +121,7 @@ export function Trace({ data, lanes, slug, dashboardId, canWrite }: TraceProps) 
             {lanes.length === 1 ? '1 lane' : `${String(lanes.length)} lanes`}
           </div>
           <div
-            className="axis-track"
+            className={ticks.length > 5 ? 'axis-track axis-dense' : 'axis-track'}
             role="slider"
             tabIndex={0}
             aria-label="Time cursor: read every lane at one moment"

@@ -134,10 +134,13 @@ describe('DomainErrorFilter', () => {
   function harness(): {
     filter: DomainErrorFilter;
     host: never;
-    sent: { status?: number; body?: unknown };
+    sent: { status?: number; body?: unknown; headers?: Record<string, string> };
   } {
-    const sent: { status?: number; body?: unknown } = {};
+    const sent: { status?: number; body?: unknown; headers?: Record<string, string> } = {};
     const response = {
+      setHeader(name: string, value: string) {
+        sent.headers = { ...sent.headers, [name]: value };
+      },
       status(code: number) {
         sent.status = code;
         return this;
@@ -173,6 +176,7 @@ describe('DomainErrorFilter', () => {
     expect(HTTP_STATUS.TOO_LARGE).toBe(HttpStatus.PAYLOAD_TOO_LARGE);
     expect(HTTP_STATUS.CONFLICT).toBe(HttpStatus.CONFLICT);
     expect(HTTP_STATUS.INVALID).toBe(HttpStatus.BAD_REQUEST);
+    expect(HTTP_STATUS.UNAVAILABLE).toBe(HttpStatus.SERVICE_UNAVAILABLE);
   });
 
   it('passes a ZodPipe body through with its field list intact', () => {

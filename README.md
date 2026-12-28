@@ -98,6 +98,10 @@ stored once and its quota refunded. While Postgres or Redis is away the answer i
 `Retry-After`, the service stays up, and it goes on by itself when they are back
 (`apps/api/test/outage.test.ts`).
 
+The API answers the same `503` without Postgres. Without Redis, dashboards still load, because they
+need only Postgres. Signing in and inviting answer `503`, because the counters that limit password
+guessing are in Redis.
+
 ### Measured
 
 `./scripts/loadtest.sh`, production builds, real Postgres and Redis, on a laptop (load generator
@@ -132,7 +136,7 @@ what the workspace has actually sent.
 
 The query engine compiles a lane spec to SQL over hourly rollups (identifiers from a closed list,
 every value bound, tested with property-generated specs for injection), falling back to raw events
-only for filters. Unique users are HyperLogLog sketches merged across buckets, so "users this month"
+only for filters and for unique users or sums split by a property. Unique users are HyperLogLog sketches merged across buckets, so "users this month"
 is distinct people, not a sum of daily counts, and the readout states its ±2.3% error.
 
 `apps/api/test/scale.test.ts`: an 8-lane dashboard over rollups for **13 million events**

@@ -88,6 +88,54 @@ test('the axis labels each calendar boundary once, and never repeats the cursor 
   await expect(page.getByTestId('readout-head')).toHaveText('Whole range');
 });
 
+test('the days on the axis never touch, wherever the week starts', async ({ page, browser }) => {
+  await openHero(page);
+  await page.getByRole('button', { name: '7 days' }).click();
+  await expect(page.getByRole('button', { name: '7 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+  const state = await page.context().storageState();
+  // Zones where the first midnight is the first hour drawn, and 1, 12 and 23 hours in.
+  const hour = new Date().getUTCHours() + 1;
+  for (const lead of [0, 1, 12, 23]) {
+    const ahead = (((-hour - lead) % 24) + 24) % 24;
+    // Firefox knows no `Etc/GMT-0`.
+    let zone = 'UTC';
+    if (ahead > 12) zone = `Etc/GMT+${String(24 - ahead)}`;
+    else if (ahead > 0) zone = `Etc/GMT-${String(ahead)}`;
+    const context = await browser.newContext({ storageState: state, timezoneId: zone });
+    await context.addCookies([
+      { name: 'tz', value: encodeURIComponent(zone), url: new URL(page.url()).origin },
+    ]);
+    const other = await context.newPage();
+    await other.goto(page.url());
+    for (const width of [320, 390, 768, 1024, 1280]) {
+      await other.setViewportSize({ width, height: 844 });
+      const boxes = await other.getByTestId('axis-tick').evaluateAll((ticks) =>
+        ticks
+          .map((tick) => tick.getBoundingClientRect())
+          .filter((box) => box.width > 0)
+          .map(({ left, right }) => ({ left, right })),
+      );
+      expect(boxes.length).toBeGreaterThan(2);
+      if (width === 1280) expect(boxes.length).toBeGreaterThan(5);
+      const gaps = boxes.slice(1).map((box, i) => box.left - boxes[i]!.right);
+      const where = `${zone} at ${String(width)} px: ${gaps.map((g) => g.toFixed(1)).join(', ')}`;
+      expect(Math.min(...gaps), where).toBeGreaterThanOrEqual(3);
+      const card = (await other.locator('.trace').boundingBox())!;
+      expect(boxes[0]!.left, where).toBeGreaterThanOrEqual(card.x);
+    }
+    await context.close();
+  }
+  // The range is saved on the dashboard, and the other specs read the seeded one.
+  await page.getByRole('button', { name: '30 days' }).click();
+  await expect(page.getByRole('button', { name: '30 days' })).toHaveAttribute(
+    'aria-pressed',
+    'true',
+  );
+});
+
 test.describe('on a phone', () => {
   test.use({ viewport: { width: 390, height: 844 } });
 

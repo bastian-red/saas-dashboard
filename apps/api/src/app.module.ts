@@ -23,7 +23,7 @@ import { BillingController, WorkspaceBillingController } from './billing/billing
 import { BillingService } from './billing/billing.service';
 import { DomainErrorFilter } from './common/domain-error.filter';
 import { SessionGuard } from './common/session.guard';
-import { throttlers } from './common/throttle';
+import { throttlers, throughOutages } from './common/throttle';
 import { DashboardsController } from './dashboards/dashboards.controller';
 import { DashboardsService } from './dashboards/dashboards.service';
 import { HealthController } from './health/health.controller';
@@ -44,7 +44,7 @@ import { WorkspacesService } from './workspaces/workspaces.service';
       inject: [API_CONFIG, RedisService],
       useFactory: (config: ApiConfig, redis: RedisService) => ({
         throttlers: throttlers(config),
-        storage: new ThrottlerStorageRedisService(redis.client),
+        storage: throughOutages(new ThrottlerStorageRedisService(redis.client)),
       }),
     }),
   ],

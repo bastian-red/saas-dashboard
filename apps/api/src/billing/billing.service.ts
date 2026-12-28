@@ -29,7 +29,6 @@ import { API_CONFIG, type ApiConfig } from '../config/config';
 import { PrismaService } from '../infra/prisma.service';
 import { RedisService } from '../infra/redis.service';
 import type { TenantContext } from '../tenancy/tenant.guard';
-import { INGEST_INVALIDATE } from '../workspaces/workspaces.service';
 
 export type WebhookOutcome = 'applied' | 'duplicate' | 'stale' | 'ignored';
 
@@ -59,7 +58,7 @@ export class BillingService {
       ),
       this.prisma.tenant(ctx.tenantId, (tx) => tx.membership.count()),
       // The ingest service's counter is the authority for the month's usage.
-      this.redis.client.get(`quota:${ctx.tenantId}:${month}`),
+      this.redis.need((redis) => redis.get(`quota:${ctx.tenantId}:${month}`)),
     ]);
     return {
       plan: ctx.plan,
@@ -176,7 +175,7 @@ export class BillingService {
       });
       return 'applied';
     });
-    if (outcome === 'applied') await this.redis.client.publish(INGEST_INVALIDATE, tenantId);
+    if (outcome === 'applied') await this.redis.evictIngest(tenantId);
     return outcome;
   }
 

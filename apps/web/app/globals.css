@@ -761,6 +761,7 @@ kbd {
 }
 
 .axis-track {
+  container-type: inline-size;
   position: relative;
   height: 2.25rem;
   touch-action: none;
@@ -779,6 +780,19 @@ kbd {
 
 .axis-tick:first-child {
   transform: none;
+}
+
+/* Where the labels would touch, every second one is left out. */
+@container (max-width: 30rem) {
+  .axis-dense > .axis-tick:nth-child(even) {
+    display: none;
+  }
+}
+
+@container (max-width: 18rem) {
+  .axis-tick:nth-child(even) {
+    display: none;
+  }
 }
 
 .axis-cursor {
@@ -1512,6 +1526,31 @@ kbd {
   max-width: 44rem;
 }
 
+/* Beside its label and readout, a plot on a tablet had 80 px left. */
+@media (max-width: 1000px) {
+  .trace-row {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .axis .axis-label,
+  .axis .axis-readout-head {
+    display: none;
+  }
+
+  /* The axis and every plot keep the same side margins, so the crosshair
+     still lines up when the label and readout stack above and below. */
+  .lane-plot,
+  .axis-track {
+    border-left: 0;
+    border-right: 0;
+    margin: 0 0.85rem;
+  }
+
+  .lane-readout {
+    grid-auto-flow: row;
+  }
+}
+
 @media (max-width: 760px) {
   .shell {
     grid-template-columns: minmax(0, 1fr);
@@ -1537,28 +1576,6 @@ kbd {
 
   .work {
     padding: 1rem 1rem 2.5rem;
-  }
-
-  .trace-row {
-    grid-template-columns: minmax(0, 1fr);
-  }
-
-  .axis .axis-label,
-  .axis .axis-readout-head {
-    display: none;
-  }
-
-  /* The axis and every plot keep the same side margins, so the crosshair
-     still lines up when the label and readout stack above and below. */
-  .lane-plot,
-  .axis-track {
-    border-left: 0;
-    border-right: 0;
-    margin: 0 0.85rem;
-  }
-
-  .lane-readout {
-    grid-auto-flow: row;
   }
 
   /* Tables of people stack: one block per row, each cell under its label. */

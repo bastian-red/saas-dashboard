@@ -15,16 +15,22 @@
  * and no useful message.
  */
 import { sessionUserSchema, signInSchema, type SessionUser } from '@saas/shared';
-import NextAuth from 'next-auth';
+import NextAuth, { CredentialsSignin } from 'next-auth';
 import Credentials from 'next-auth/providers/credentials';
 
 import { ApiError, apiFetch } from './lib/api';
 
+/** The password was not checked at all, for a reason the person can be told. */
+export class SignInRefused extends CredentialsSignin {
+  constructor(override readonly code: 'limited' | 'unavailable') {
+    super();
+  }
+}
+
 /**
- * Auth.js turns anything thrown out of `authorize` into a generic
- * `CredentialsSignin`, so the reason never reaches the browser, which is correct:
- * "no such account" and "wrong password" are one answer to anyone who is not the
- * account holder. Returning `null` produces exactly that.
+ * `null` becomes a generic `CredentialsSignin`, so the reason never reaches the
+ * browser, which is correct: "no such account" and "wrong password" are one answer
+ * to anyone who is not the account holder.
  */
 async function verifyCredentials(raw: unknown): Promise<SessionUser | null> {
   const parsed = signInSchema.safeParse(raw);
@@ -36,13 +42,12 @@ async function verifyCredentials(raw: unknown): Promise<SessionUser | null> {
       body: parsed.data,
     });
   } catch (error) {
-    // A 400 is a wrong password and not worth a log line. Anything else is the API
-    // unreachable or off-contract, which whoever reads the logs needs to see: the
-    // symptom in the browser is identical, which is exactly why the log matters.
-    if (!(error instanceof ApiError) || error.code !== 'INVALID') {
-      console.error('[web] sign-in could not be completed:', error);
-    }
-    return null;
+    // A 400 is a wrong password. Nothing else says anything about the password, so
+    // it must not read as one: the form tells these two apart (signInAction).
+    if (error instanceof ApiError && error.status === 429) throw new SignInRefused('limited');
+    if (error instanceof ApiError && error.code === 'INVALID') return null;
+    console.error('[web] sign-in could not be completed:', error);
+    throw new SignInRefused('unavailable');
   }
 }
 

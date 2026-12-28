@@ -26,11 +26,13 @@
  */
 import { SetMetadata, type ExecutionContext } from '@nestjs/common';
 import { Reflector } from '@nestjs/core';
-import type { ThrottlerOptions } from '@nestjs/throttler';
+import type { ThrottlerOptions, ThrottlerStorage } from '@nestjs/throttler';
+import { DomainError } from '@saas/shared';
 import { CLIENT_ADDRESS_HEADER, verifyClientAddress } from '@saas/shared/server';
 import type { Request } from 'express';
 
 import type { ApiConfig } from '../config/config';
+import { OUTAGE } from './domain-error.filter';
 import type { RequestWithUser } from './session.guard';
 
 export const BUDGET = 'links:budget';
@@ -62,6 +64,29 @@ export function trackerFor(
   const raw = request.headers?.[CLIENT_ADDRESS_HEADER];
   const vouched = verifyClientAddress(typeof raw === 'string' ? raw : null, secret, nowSeconds);
   return `ip:${vouched ?? request.ip ?? 'unknown'}`;
+}
+
+/**
+ * What each budget does while Redis, which holds the counters, is away.
+ *
+ * The general budget fails open. It guards against load, its callers are signed
+ * in, and dashboards need only Postgres, so refusing would turn a lost counter
+ * into a lost product. `auth` and `invite` fail closed, with a 503: they are what
+ * stops somebody guessing passwords or mailing strangers, and an outage must not
+ * be the moment to do it.
+ */
+export function throughOutages(storage: ThrottlerStorage): ThrottlerStorage {
+  return {
+    async increment(key, ttl, limit, blockDuration, name) {
+      try {
+        return await storage.increment(key, ttl, limit, blockDuration, name);
+      } catch (error) {
+        console.error(`[api] the ${name} budget cannot be counted:`, (error as Error).message);
+        if (name !== 'default') throw new DomainError('UNAVAILABLE', OUTAGE);
+        return { totalHits: 0, timeToExpire: 0, isBlocked: false, timeToBlockExpire: 0 };
+      }
+    },
+  };
 }
 
 const MINUTE = 60_000;

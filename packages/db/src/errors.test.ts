@@ -3,6 +3,7 @@ import { describe, expect, it } from 'vitest';
 import { TENANT_SLUG_UNIQUE, UNIQUE_INDEXES, USER_EMAIL_UNIQUE } from './constraints';
 import {
   isCheckViolation,
+  isDatabaseUnavailable,
   isForeignKeyViolation,
   isNotFound,
   isUniqueViolation,
@@ -101,4 +102,45 @@ describe('nothing here throws on a value that is not a database error', () => {
       expect(isNotFound(value)).toBe(false);
     },
   );
+});
+
+/** Copied from real errors: connections cut, sessions terminated, Postgres stopped and paused. */
+describe('isDatabaseUnavailable', () => {
+  const error = (message: string, fields: object = {}) => Object.assign(new Error(message), fields);
+  const adapter = (cause: object) => ({ meta: { driverAdapterError: { cause } } });
+  const stopped = (originalCode: string) =>
+    error('x', { code: 'P2010', ...adapter({ originalCode }) });
+
+  it.each([
+    [
+      'nobody listens, typed client',
+      error("Can't reach database server", { code: 'P1001', ...adapter({}) }),
+    ],
+    [
+      'nobody listens, raw SQL',
+      error('Raw query failed.', { code: 'P2010', ...adapter({ kind: 'DatabaseNotReachable' }) }),
+    ],
+    ['cut between two statements', error('x', { cause: { kind: 'ConnectionClosed' } })],
+    ['cut during a statement', error('Connection terminated unexpectedly')],
+    ['no answer to a new connection', error('timeout exceeded when trying to connect')],
+    ['a transaction that waited too long', error('Transaction API error', { code: 'P2028' })],
+    ['a socket error of its own', error('write EPIPE', { code: 'EPIPE' })],
+    ['a session ended by the server', stopped('57P01')],
+    ['a server that is starting', stopped('57P03')],
+    ['no free connections', stopped('53300')],
+    ['a connection that failed', stopped('08006')],
+  ])('%s', (_name, e) => {
+    expect(isDatabaseUnavailable(e)).toBe(true);
+  });
+
+  it.each([
+    ['a taken address', Object.assign(new Error('x'), unique('P2002', USER_EMAIL_UNIQUE))],
+    ['a missing row', Object.assign(new Error('x'), NOT_FOUND)],
+    ['bad SQL', error('x', { code: 'P2010', ...adapter({ originalCode: '42601' }) })],
+    ['a statement that was cancelled', error('x', adapter({ originalCode: '57014' }))],
+    ['a bug', new TypeError("Cannot read properties of undefined (reading 'id')")],
+    ['nothing', undefined],
+  ])('is not %s', (_name, e) => {
+    expect(isDatabaseUnavailable(e)).toBe(false);
+  });
 });

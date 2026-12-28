@@ -21,6 +21,7 @@ describe('path selection', () => {
     [{ metric: 'unique_users', event: 'Signed up' }, 'rollup'],
     [{ metric: 'sum', event: 'Paid', sumProperty: 'amount' }, 'rollup'],
     [{ metric: 'unique_users', event: 'Signed up', breakdown: 'plan' }, 'raw'],
+    [{ metric: 'sum', event: 'Paid', sumProperty: 'amount', breakdown: 'plan' }, 'raw'],
     [
       {
         metric: 'count',

@@ -6,7 +6,7 @@
  * - **Postgres** runs `SELECT 1`. A pool that believes it is connected to a
  *   server which closed the socket answers a liveness check perfectly and fails
  *   on the next query.
- * - **Redis** sends `PING`. The throttler's storage is Redis, and plan changes
+ * - **Redis** sends `PING`. Without it nobody can sign in, and plan changes
  *   reach the ingest service over it, so a dead Redis is not cosmetic.
  */
 import { Inject, Injectable } from '@nestjs/common';

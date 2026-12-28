@@ -188,6 +188,7 @@ describe('events to a dashboard', () => {
         viz: 'stacked',
         filters: [{ property: 'plan', op: 'neq', value: 'free' }],
       },
+      { ...sum, breakdown: 'plan', viz: 'stacked' },
     ])
       expect(
         (await call(harness, 'POST', `${path}/lanes`, { user: owner, body: { spec } })).status,
@@ -196,11 +197,13 @@ describe('events to a dashboard', () => {
     const data = await call<unknown>(harness, 'GET', `${path}/data?tz=UTC`, { user: owner });
     expect(data.status).toBe(200);
     // The schema the dashboard page reads the answer with.
-    const [net, byPlan] = dashboardDataSchema.parse(data.body).lanes;
+    const [net, byPlan, unfiltered] = dashboardDataSchema.parse(data.body).lanes;
     expect(net!.total).toBe(-50);
     expect(net!.points.flat().filter((v) => v !== 0)).toEqual([-90, 40]);
     expect(byPlan!.series).toEqual(['team', 'business']);
     expect(byPlan!.total).toBe(-50);
+    // The rollups hold no sum per plan: without a filter this was one series, 'value'.
+    expect(unfiltered).toEqual({ ...byPlan, laneId: unfiltered!.laneId });
   });
 
   it('refuses a time zone that does not exist', async () => {

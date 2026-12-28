@@ -3,7 +3,7 @@
 import { sessionUserSchema, signUpSchema } from '@saas/shared';
 import { AuthError } from 'next-auth';
 
-import { signIn, signOut } from '../../auth';
+import { signIn, SignInRefused, signOut } from '../../auth';
 import { ApiError, apiFetch } from '../../lib/api';
 import { safeNextPath } from '../../lib/next-path';
 
@@ -33,6 +33,14 @@ export async function signInAction(
       redirectTo: safeNextPath(String(form.get('next') ?? '')),
     });
   } catch (error) {
+    if (error instanceof SignInRefused) {
+      return {
+        error:
+          error.code === 'limited'
+            ? 'Too many attempts. Wait a minute and try again.'
+            : 'Signing in is not possible right now. Try again in a moment.',
+      };
+    }
     if (error instanceof AuthError) {
       return { error: 'That email address and password do not match.' };
     }

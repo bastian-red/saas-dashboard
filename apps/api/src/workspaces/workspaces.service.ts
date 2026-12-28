@@ -29,7 +29,6 @@ import type { TenantContext } from '../tenancy/tenant.guard';
 import { newSecret, sha256 } from './tokens';
 
 export const INVITE_TTL_MS = 7 * 24 * 3_600_000;
-export const INGEST_INVALIDATE = 'ingest:invalidate';
 
 const brandingShape = z.object({
   accent: z.string(),
@@ -111,7 +110,7 @@ export class WorkspacesService {
       },
       { timeoutMs: 60_000 },
     );
-    await this.redis.client.publish(INGEST_INVALIDATE, ctx.tenantId);
+    await this.redis.evictIngest(ctx.tenantId);
   }
 
   // --- members ---------------------------------------------------------------
@@ -348,6 +347,6 @@ export class WorkspacesService {
       tx.apiKey.updateMany({ where: { id, revokedAt: null }, data: { revokedAt: new Date() } }),
     );
     if (n.count === 0) throw new DomainError('NOT_FOUND', 'No such key.');
-    await this.redis.client.publish(INGEST_INVALIDATE, ctx.tenantId);
+    await this.redis.evictIngest(ctx.tenantId);
   }
 }

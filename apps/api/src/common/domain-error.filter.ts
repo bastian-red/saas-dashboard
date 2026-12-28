@@ -12,6 +12,7 @@
  * Every response carries `code`, so a client never has to match on prose. The
  * first time somebody improves the wording, a client that matched on it breaks.
  */
+import { isDatabaseUnavailable } from '@saas/db';
 import { DomainError, HTTP_STATUS, codeForHttpStatus } from '@saas/shared';
 import {
   ArgumentsHost,
@@ -22,12 +23,22 @@ import {
 } from '@nestjs/common';
 import type { Response } from 'express';
 
+/** For whoever is waiting, and it promises nothing about a write whose answer was lost. */
+export const OUTAGE = 'The service cannot reach its data right now. Try again in a moment.';
+
 @Catch()
 export class DomainErrorFilter implements ExceptionFilter {
-  catch(exception: unknown, host: ArgumentsHost): void {
+  catch(caught: unknown, host: ArgumentsHost): void {
     const response = host.switchToHttp().getResponse<Response>();
 
+    let exception = caught;
+    if (isDatabaseUnavailable(caught)) {
+      console.error('[api] postgres is not available:', (caught as Error).message.trim());
+      exception = new DomainError('UNAVAILABLE', OUTAGE);
+    }
+
     if (exception instanceof DomainError) {
+      if (exception.code === 'UNAVAILABLE') response.setHeader('Retry-After', '5');
       // `details` only when present: a refused publish carries the analyzer's
       // issue list and a refused submission its problems, each naming a field.
       response.status(HTTP_STATUS[exception.code]).json({

@@ -10,9 +10,16 @@
  * replica, is not a limit.
  */
 import { Inject, Injectable, type OnApplicationShutdown, type OnModuleInit } from '@nestjs/common';
+import { DomainError } from '@saas/shared';
 import { Redis } from 'ioredis';
 
+import { OUTAGE } from '../common/domain-error.filter';
 import { API_CONFIG, type ApiConfig } from '../config/config';
+
+const INGEST_INVALIDATE = 'ingest:invalidate';
+
+/** A command lost with its connection would otherwise wait for about 10 s of reconnects. */
+const COMMAND_TIMEOUT_MS = 2000;
 
 @Injectable()
 export class RedisService implements OnModuleInit, OnApplicationShutdown {
@@ -25,6 +32,7 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
       // against a Redis that is not there.
       enableOfflineQueue: false,
       lazyConnect: true,
+      commandTimeout: COMMAND_TIMEOUT_MS,
     });
 
     // Attached in the constructor, before anything can connect. ioredis emits
@@ -38,6 +46,27 @@ export class RedisService implements OnModuleInit, OnApplicationShutdown {
 
   async onModuleInit(): Promise<void> {
     await this.client.connect();
+  }
+
+  /** Run a command the request cannot do without: if Redis is away, the answer is 503. */
+  async need<T>(command: (redis: Redis) => Promise<T>): Promise<T> {
+    try {
+      return await command(this.client);
+    } catch (error) {
+      console.error('[api] redis is not available:', (error as Error).message);
+      throw new DomainError('UNAVAILABLE', OUTAGE);
+    }
+  }
+
+  /**
+   * Tell ingest that a workspace's plan or keys changed. The change is already
+   * committed, so a failure here must not make it look refused. Ingest accepts
+   * nothing while Redis is away, and forgets a cached key after 30 s.
+   */
+  async evictIngest(tenantId: string): Promise<void> {
+    await this.client.publish(INGEST_INVALIDATE, tenantId).catch((error: unknown) => {
+      console.error('[api] ingest was not told of a change:', (error as Error).message);
+    });
   }
 
   /** Not `onModuleDestroy`: that runs while requests are still being answered. */

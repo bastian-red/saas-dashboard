@@ -43,6 +43,14 @@ test('a wrong password is one answer, whatever was wrong', async ({ page }) => {
   await page.getByLabel('Password').fill('not-the-password');
   await page.getByRole('button', { name: 'Sign in' }).click();
   await expect(formError(page)).toHaveText('That email address and password do not match.');
+  // Five a minute. After that nobody looked at the password, and the form says so.
+  for (let attempt = 2; attempt <= 6; attempt += 1) {
+    const answered = page.waitForResponse((r) => r.request().method() === 'POST');
+    await page.getByLabel('Password').fill('not the password');
+    await page.getByRole('button', { name: 'Sign in' }).click();
+    await answered;
+  }
+  await expect(formError(page)).toHaveText('Too many attempts. Wait a minute and try again.');
 });
 
 test('a deep link survives signing in', async ({ page }) => {

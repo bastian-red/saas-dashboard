@@ -61,3 +61,38 @@ export function isForeignKeyViolation(error: unknown, name?: string): boolean {
 export function isNotFound(error: unknown): boolean {
   return pgError(error).code === PRISMA_NOT_FOUND;
 }
+
+/** Prisma's codes for a server it cannot reach, a lost connection, and a wait that ran out. */
+const PRISMA_UNAVAILABLE = new Set(['P1001', 'P1002', 'P1008', 'P1017', 'P2024', 'P2028']);
+
+const ADAPTER_UNAVAILABLE = new Set([
+  'DatabaseNotReachable',
+  'ConnectionClosed',
+  'SocketTimeout',
+  'TooManyConnections',
+]);
+
+/** Connection lost (08), out of resources (53), shutting down or starting up (57P). */
+const PG_UNAVAILABLE = /^(?:08...|53...|57P0[1-5])$/u;
+
+/** What `pg` and Node throw by themselves. Prisma passes these through as they are. */
+const SOCKET_UNAVAILABLE =
+  /^(?:ECONN(?:REFUSED|RESET|ABORTED)|EPIPE|ETIMEDOUT|EAI_AGAIN|ENOTFOUND|EHOSTUNREACH|ENETUNREACH)$/u;
+const PG_DRIVER_UNAVAILABLE =
+  /^(?:Connection terminated|timeout exceeded when trying to connect|Client (?:has encountered a connection error|was closed) and is not queryable)/u;
+
+/** Whether the statement failed because Postgres is away, and not because of the statement. */
+export function isDatabaseUnavailable(error: unknown): boolean {
+  if (!(error instanceof Error)) return false;
+  const { code = '', message } = pgError(error);
+  const e = error as { cause?: unknown; meta?: { driverAdapterError?: { cause?: unknown } } };
+  // A connection lost between two statements of a transaction has no `meta`.
+  const cause = (e.meta?.driverAdapterError?.cause ?? e.cause) as { kind?: string } | undefined;
+  return (
+    PRISMA_UNAVAILABLE.has(code) ||
+    ADAPTER_UNAVAILABLE.has(cause?.kind ?? '') ||
+    PG_UNAVAILABLE.test(code) ||
+    SOCKET_UNAVAILABLE.test(code) ||
+    PG_DRIVER_UNAVAILABLE.test(message)
+  );
+}
