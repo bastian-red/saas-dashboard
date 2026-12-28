@@ -2,9 +2,13 @@ name: Demo reseed
 
 # The live demo's data, kept current. The seed anchors its 90 days of events to
 # the hour it runs (prisma/seed.mts says why), so a database seeded once shows
-# an empty "last 7 days" a week later. Every Monday this applies any pending
-# migration and reseeds the hosted database. The seed is idempotent and deletes
-# only its own two workspaces and three users.
+# an empty "last 7 days" a week later, and "DOWN 100%" against the week before
+# from the second day. Every day this applies any pending migration and reseeds
+# the hosted database. The seed is idempotent and deletes only its own two
+# workspaces and three users.
+#
+# Cost: 9 to 18 minutes at 0.25 CU is at most 2.3 of the 100 CU-hours a month
+# that Neon's free plan gives a project.
 #
 # Secrets (repository settings, never in the repo):
 #   DEMO_DATABASE_URL         saas_app on the hosted Postgres (pooled is fine)
@@ -16,7 +20,7 @@ name: Demo reseed
 
 on:
   schedule:
-    - cron: '17 6 * * 1'
+    - cron: '17 6 * * *'
   workflow_dispatch:
 
 concurrency:
