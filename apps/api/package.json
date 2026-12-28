@@ -35,7 +35,7 @@
     "@saas/aggregator": "workspace:*",
     "@saas/config": "workspace:*",
     "@saas/ingest": "workspace:*",
-    "@swc/core": "^1.16.31",
+    "@swc/core": "^1.16.32",
     "@types/express": "^5.0.0",
     "@types/jsonwebtoken": "^9.0.7",
     "@types/node": "^24.0.0",
