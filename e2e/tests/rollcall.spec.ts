@@ -6,7 +6,17 @@
  */
 import type { Page } from '@playwright/test';
 
-import { expect, HERO_DASHBOARD, MAIN_SLUG, signIn, test } from '../fixtures';
+import {
+  createKey,
+  createWorkspace,
+  expect,
+  HERO_DASHBOARD,
+  MAIN_SLUG,
+  sendEvents,
+  signIn,
+  signUpFresh,
+  test,
+} from '../fixtures';
 
 async function openHero(page: Page) {
   await signIn(page);
@@ -88,8 +98,29 @@ test('the axis labels each calendar boundary once, and never repeats the cursor 
   await expect(page.getByTestId('readout-head')).toHaveText('Whole range');
 });
 
-test('the days on the axis never touch, wherever the week starts', async ({ page, browser }) => {
-  await openHero(page);
+test('the days on the axis never touch, wherever the week starts', async ({
+  page,
+  browser,
+  request,
+}) => {
+  // An account of its own: the range is saved on the dashboard, which other specs
+  // read, and this many loads would spend the seeded owner's requests per minute.
+  await signUpFresh(page, 'axis');
+  const slug = await createWorkspace(page, 'Axis');
+  const key = await createKey(page, slug);
+  const sent = await sendEvents(request, key, [{ event: 'opened', userId: 'user-1' }]);
+  expect(sent.status()).toBe(202);
+  await page.goto(`/w/${slug}`);
+  await page.getByLabel('Name').fill('Week');
+  await page.getByRole('button', { name: 'Create' }).click();
+  await page.waitForURL(new RegExp(`/w/${slug}/d/[a-z0-9]+$`, 'u'));
+  const dashboard = page.url();
+  await expect(async () => {
+    await page.goto(`${dashboard}?edit=new`);
+    await expect(page.getByLabel('Event')).toHaveValue('opened', { timeout: 1000 });
+  }).toPass({ timeout: 30_000 });
+  await page.getByRole('button', { name: 'Add lane' }).click();
+  await page.waitForURL(dashboard);
   await page.getByRole('button', { name: '7 days' }).click();
   await expect(page.getByRole('button', { name: '7 days' })).toHaveAttribute(
     'aria-pressed',
@@ -128,12 +159,6 @@ test('the days on the axis never touch, wherever the week starts', async ({ page
     }
     await context.close();
   }
-  // The range is saved on the dashboard, and the other specs read the seeded one.
-  await page.getByRole('button', { name: '30 days' }).click();
-  await expect(page.getByRole('button', { name: '30 days' })).toHaveAttribute(
-    'aria-pressed',
-    'true',
-  );
 });
 
 test.describe('on a phone', () => {
