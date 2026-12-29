@@ -255,16 +255,17 @@ four processes with no configuration.
 | -------------------------- | -------------------------- | ------------------------------------------ | ----------------------------------- |
 | Gate (pre-commit)          | `pnpm test`                | 532 tests                                  | nothing; seconds                    |
 | Environment contract       | `pnpm env:contract`        | source, `.env.example`, `turbo.json` agree | nothing                             |
-| Integration                | `./scripts/integration.sh` | 77 tests                                   | Postgres, Redis; runs as `saas_app` |
+| Integration                | `./scripts/integration.sh` | 78 tests                                   | Postgres, Redis; runs as `saas_app` |
 | Ingest load                | `./scripts/loadtest.sh`    | 2 measurements                             | Postgres, Redis                     |
 | Seed determinism + recount | `pnpm db:seed:check`       | 2 workspaces                               | a database                          |
 | Dev smoke                  | `./scripts/dev-smoke.sh`   | the documented `pnpm dev`, env stripped    | datastores up                       |
-| E2E + accessibility        | `./scripts/e2e.sh`         | 106 tests (53 x Chromium, Firefox)         | datastores up                       |
+| E2E + accessibility        | `./scripts/e2e.sh`         | 108 tests (54 x Chromium, Firefox)         | datastores up                       |
 | Demo GIF                   | `./scripts/demo-gif.sh`    | 7 frames                                   | ffmpeg, ImageMagick                 |
 
 The integration and load lanes use their own databases (`saas_it`, `saas_load`) and Redis indexes.
-Every lane runs at the **documented** budgets: the E2E browsers each come from their own address,
-the integration suites from fresh users. A lane that lifts a limit hides that limit's bugs.
+The integration lane runs at the **documented** budgets, from fresh users, and spends each one: a
+lane that lifts a limit hides that limit's bugs. The E2E browsers each come from their own address
+and share one seeded account, so only the two budgets counted per account are lifted there.
 
 Every claim above has been proven able to fail: the fix was reverted, the test went red, and the
 fix was restored. Among them: the RLS policies, the tenant guard, the composite foreign key, the

@@ -337,3 +337,15 @@ describe('the budget of one account', () => {
     expect(await guess(`other-${randomAddress()}@example.com`)).toBe(400);
   });
 });
+
+describe('the general budget of one signed-in person', () => {
+  it('runs out after its documented number of requests, and leaves the next person alone', async () => {
+    const busy = await user('ws-busy');
+    const read = async (who: SessionUser) =>
+      (await call(harness, 'GET', '/workspaces', { user: who })).status;
+    const statuses: number[] = [];
+    for (let n = 0; n < 241; n += 1) statuses.push(await read(busy));
+    expect(statuses).toEqual([...Array<number>(240).fill(200), 429]);
+    expect(await read(owner)).toBe(200);
+  });
+});

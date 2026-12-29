@@ -9,8 +9,8 @@
 # `pnpm dev` works. That is scripts/dev-smoke.sh's job, and it strips the
 # environment first.
 #
-# Every budget runs at its DOCUMENTED value (.env.example). Lifting the sign-in
-# budget "so tests are not rate-limited" is how a sibling repo hid a throttler
+# The per-visitor budgets run at their DOCUMENTED value (.env.example). Lifting the
+# sign-in budget "so tests are not rate-limited" is how a sibling repo hid a throttler
 # that capped every route. Instead each spec's browser carries its own
 # X-Forwarded-For (e2e/fixtures.ts), the web server forwards it, and the API
 # (trust proxy = 1 hop) keys the per-address budgets on it, the way real
@@ -62,10 +62,13 @@ fi
 
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
-# The specs sign in to the same few seeded accounts dozens of times. Only this limit is
-# lifted, and the integration lane spends it. The one per visitor is the documented one,
-# whatever an old .env says: auth.spec.ts runs it out.
+# The specs are one seeded account, signing in dozens of times and reading as fast as the
+# machine draws pages: a fast runner spent that person's 240 requests a minute, and every
+# page failed until the minute was over. So the two limits counted per account are lifted,
+# and the integration lane spends both. The one per visitor is the documented one, whatever
+# an old .env says: auth.spec.ts runs it out.
 export RATE_LIMIT_ACCOUNT=100000
+export RATE_LIMIT_GLOBAL=100000
 export RATE_LIMIT_AUTH=10
 
 [[ -n "${AUTH_SECRET:-}" ]] || export AUTH_SECRET=ci-secret-at-least-32-characters-long

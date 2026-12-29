@@ -17,7 +17,8 @@ ROOT="$(cd "$(dirname "${BASH_SOURCE[0]}")/.." && pwd)"
 cd "$ROOT"
 # shellcheck source=scripts/load-env.sh
 . scripts/load-env.sh
-# The documented sign-in budgets, whatever this machine's .env says: the tests count them.
+# The documented budgets, whatever this machine's .env says: the tests count them.
+export RATE_LIMIT_GLOBAL=240
 export RATE_LIMIT_AUTH=10
 export RATE_LIMIT_ACCOUNT=20
 
