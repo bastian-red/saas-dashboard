@@ -54,7 +54,15 @@ export class ApiError extends Error {
 interface RequestOptions {
   readonly method?: string;
   readonly body?: unknown;
+  /** For the one call that may take longer than `API_TIMEOUT_MS`. */
+  readonly timeoutMs?: number;
 }
+
+/**
+ * Longer than the API takes to give up on its own dependencies (10 s for a statement), so
+ * its sentence arrives; short enough that nobody waits for ever for an API that hangs.
+ */
+const API_TIMEOUT_MS = 25_000;
 
 /**
  * The browser's address as this server received it: the last entry of
@@ -111,6 +119,7 @@ async function call<T>(
     // Every route here is per-session and changes as people type. Next's data
     // cache holding one is a chart missing the last hour of events.
     cache: 'no-store',
+    signal: AbortSignal.timeout(options.timeoutMs ?? API_TIMEOUT_MS),
   });
 
   const text = await response.text();

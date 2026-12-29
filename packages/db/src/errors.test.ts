@@ -123,6 +123,7 @@ describe('isDatabaseUnavailable', () => {
     ['cut between two statements', error('x', { cause: { kind: 'ConnectionClosed' } })],
     ['cut during a statement', error('Connection terminated unexpectedly')],
     ['no answer to a new connection', error('timeout exceeded when trying to connect')],
+    ['a statement nobody answered', error('Query read timeout')],
     ['a transaction that waited too long', error('Transaction API error', { code: 'P2028' })],
     ['a socket error of its own', error('write EPIPE', { code: 'EPIPE' })],
     ['a session ended by the server', stopped('57P01')],

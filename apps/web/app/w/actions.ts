@@ -125,7 +125,8 @@ export async function deleteWorkspaceAction(_p: FormState, form: FormData): Prom
   const slug = slugOf(form);
   if (String(form.get('confirm') ?? '') !== slug) return { error: `Type ${slug} to confirm.` };
   try {
-    await apiFetch(me, base(slug), nothing, { method: 'DELETE' });
+    // Every event of the workspace goes with it, which the API allows a minute for.
+    await apiFetch(me, base(slug), nothing, { method: 'DELETE', timeoutMs: 70_000 });
   } catch (error) {
     return failure(error);
   }

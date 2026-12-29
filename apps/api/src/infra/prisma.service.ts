@@ -26,6 +26,8 @@ import {
 import { APP_ROLE, BootError } from '../config/boot';
 import { API_CONFIG, type ApiConfig } from '../config/config';
 
+const SLOW_TIMEOUT_MS = 60_000;
+
 export interface WorkspaceRow {
   tenant_id: string;
   slug: string;
@@ -58,10 +60,17 @@ export interface GlobalDb {
 @Injectable()
 export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   private readonly client: PrismaClient;
+  /** One connection whose statements may take a minute. It opens when it is first used. */
+  private readonly slowClient: PrismaClient;
   readonly global: GlobalDb;
 
   constructor(@Inject(API_CONFIG) config: ApiConfig) {
     this.client = createPrismaClient({ url: config.databaseUrl });
+    this.slowClient = createPrismaClient({
+      url: config.databaseUrl,
+      queryTimeoutMs: SLOW_TIMEOUT_MS,
+      maxConnections: 1,
+    });
     const c = this.client;
     this.global = {
       user: c.user,
@@ -89,6 +98,14 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
   }
 
   /**
+   * The same for work whose single statements can outlast the usual limit, such as
+   * deleting every event of a workspace. Apart, so that it never holds up a page.
+   */
+  slowTenant<T>(tenantId: string, fn: (tx: TenantTx) => Promise<T>): Promise<T> {
+    return withTenant(this.slowClient, tenantId, fn, { timeoutMs: SLOW_TIMEOUT_MS });
+  }
+
+  /**
    * Ask at boot, so a database that is down stops the process with the reason
    * instead of failing the first request. `$connect()` would not: it opens nothing.
    *
@@ -110,6 +127,6 @@ export class PrismaService implements OnModuleInit, OnApplicationShutdown {
 
   /** Not `onModuleDestroy`: that runs while requests are still being answered. */
   async onApplicationShutdown(): Promise<void> {
-    await this.client.$disconnect();
+    await Promise.all([this.client.$disconnect(), this.slowClient.$disconnect()]);
   }
 }

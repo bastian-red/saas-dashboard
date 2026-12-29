@@ -94,22 +94,18 @@ export class WorkspacesService {
    * insert would pay), so they are deleted explicitly in the same transaction.
    */
   async remove(ctx: TenantContext): Promise<void> {
-    await this.prisma.tenant(
-      ctx.tenantId,
-      async (tx) => {
-        for (const table of [
-          'events',
-          'event_hours',
-          'event_dim_hours',
-          'event_sum_hours',
-          'aggregation_watermarks',
-        ]) {
-          await tx.$executeRawUnsafe(`DELETE FROM ${table}`);
-        }
-        await tx.tenant.delete({ where: { id: ctx.tenantId } });
-      },
-      { timeoutMs: 60_000 },
-    );
+    await this.prisma.slowTenant(ctx.tenantId, async (tx) => {
+      for (const table of [
+        'events',
+        'event_hours',
+        'event_dim_hours',
+        'event_sum_hours',
+        'aggregation_watermarks',
+      ]) {
+        await tx.$executeRawUnsafe(`DELETE FROM ${table}`);
+      }
+      await tx.tenant.delete({ where: { id: ctx.tenantId } });
+    });
     await this.redis.evictIngest(ctx.tenantId);
   }
 

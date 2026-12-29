@@ -81,6 +81,11 @@ const SOCKET_UNAVAILABLE =
 const PG_DRIVER_UNAVAILABLE =
   /^(?:Connection terminated|timeout exceeded when trying to connect|Client (?:has encountered a connection error|was closed) and is not queryable)/u;
 
+/** `pg`'s own `query_timeout`: the statement was sent and nothing came back. */
+export function isQueryTimeout(error: unknown): boolean {
+  return error instanceof Error && error.message === 'Query read timeout';
+}
+
 /** Whether the statement failed because Postgres is away, and not because of the statement. */
 export function isDatabaseUnavailable(error: unknown): boolean {
   if (!(error instanceof Error)) return false;
@@ -93,6 +98,7 @@ export function isDatabaseUnavailable(error: unknown): boolean {
     ADAPTER_UNAVAILABLE.has(cause?.kind ?? '') ||
     PG_UNAVAILABLE.test(code) ||
     SOCKET_UNAVAILABLE.test(code) ||
-    PG_DRIVER_UNAVAILABLE.test(message)
+    PG_DRIVER_UNAVAILABLE.test(message) ||
+    isQueryTimeout(error)
   );
 }

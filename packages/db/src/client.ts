@@ -8,7 +8,9 @@
 import { createHash } from 'node:crypto';
 
 import { PrismaPg } from '@prisma/adapter-pg';
+import type { Client } from 'pg';
 
+import { isQueryTimeout } from './errors';
 import { Prisma, PrismaClient } from './generated/client';
 
 export type { PrismaClient };
@@ -24,10 +26,22 @@ export interface ClientOptions {
   readonly url?: string;
   /** Query logging. Off by default. */
   readonly logQueries?: boolean;
+  /** How long one statement may go without an answer (`QUERY_TIMEOUT_MS`). */
+  readonly queryTimeoutMs?: number;
+  /** The most connections it opens; the URL's `connection_limit`, or 10, when left out. */
+  readonly maxConnections?: number;
 }
 
 /** How long a query waits for a free connection, or for Postgres to answer at all. */
 const CONNECTION_TIMEOUT_MS = 10_000;
+
+/**
+ * How long a statement goes without an answer before the caller is told. A server that is
+ * frozen, or behind a route that was lost, keeps its connections open and says nothing, and
+ * `pg` waits for it for ever. Counted here and not with `statement_timeout`, which only a
+ * server that is well can apply.
+ */
+const QUERY_TIMEOUT_MS = 10_000;
 
 /** `pg` closes an idle connection after 10 s, and a new one costs a TLS handshake. */
 const IDLE_TIMEOUT_MS = 300_000;
@@ -43,6 +57,25 @@ function statementName({ sql }: { sql: string }): string {
 }
 
 /**
+ * Close a connection whose statement got no answer. `pg` reports the timeout but keeps the
+ * connection waiting for that answer, and a transaction then gives it back to the pool as
+ * if it were well: every request that got it would wait its turn and time out as well.
+ */
+function closeWhenSilent(client: Client): void {
+  const query = client.query.bind(client) as (...args: unknown[]) => unknown;
+  client.query = ((...args: unknown[]) => {
+    const result = query(...args);
+    // A callback (the pool's own `query`) returns nothing, and the pool closes on any error.
+    if (result instanceof Promise) {
+      result.catch((error: unknown) => {
+        if (isQueryTimeout(error)) void client.end().catch(() => undefined);
+      });
+    }
+    return result;
+  }) as Client['query'];
+}
+
+/**
  * The `pg` driver ignores `schema` and `connection_limit` in the URL, which
  * Prisma's own engine used to read, and waits for a connection forever by default.
  *
@@ -53,16 +86,19 @@ function statementName({ sql }: { sql: string }): string {
  * the URL cannot replace it. It holds behind PgBouncer in transaction mode:
  * TimeZone is one of the few settings PgBouncer restores for each client.
  */
-function adapter(url: string | undefined): PrismaPg {
+function adapter(options: ClientOptions): PrismaPg {
+  const url = options.url ?? process.env.DATABASE_URL;
   if (!url) throw new Error('DATABASE_URL is not set');
   const params = new URL(url).searchParams;
-  const limit = Number(params.get('connection_limit'));
+  const limit = options.maxConnections ?? Number(params.get('connection_limit'));
   return new PrismaPg(
     {
       connectionString: url,
       connectionTimeoutMillis: CONNECTION_TIMEOUT_MS,
       idleTimeoutMillis: IDLE_TIMEOUT_MS,
+      query_timeout: options.queryTimeoutMs ?? QUERY_TIMEOUT_MS,
       onConnect: async (client) => {
+        closeWhenSilent(client as Client);
         await client.query("SET TIME ZONE 'UTC'");
       },
       ...(limit > 0 && { max: limit }),
@@ -73,7 +109,7 @@ function adapter(url: string | undefined): PrismaPg {
 
 export function createPrismaClient(options: ClientOptions = {}): PrismaClient {
   return new PrismaClient({
-    adapter: adapter(options.url ?? process.env.DATABASE_URL),
+    adapter: adapter(options),
     log: options.logQueries === true ? ['query', 'warn', 'error'] : ['warn', 'error'],
   });
 }

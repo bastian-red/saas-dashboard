@@ -6,6 +6,7 @@
 #
 # `sync: false` means Render asks for the value once and keeps it out of git:
 #   DATABASE_URL   the saas_app role, never the owner; the API refuses any other
+#                  with sslmode=verify-full, so the server's certificate is checked
 #   REDIS_URL      rediss:// for a hosted Redis
 #   AUTH_SECRET    the same value the web app has on Vercel
 #   APP_BASE_URL   the web app's public URL

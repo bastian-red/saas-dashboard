@@ -12,6 +12,7 @@ import { once } from 'node:events';
 import { connect, createServer, type AddressInfo, type Socket } from 'node:net';
 import { dirname, join } from 'node:path';
 
+import { createPrismaClient, isDatabaseUnavailable } from '@saas/db';
 import type { SessionUser } from '@saas/shared';
 import { afterAll, afterEach, beforeAll, describe, expect, it } from 'vitest';
 
@@ -41,10 +42,15 @@ async function freePort(): Promise<number> {
   return port;
 }
 
-/** Forwards to the server `url` names. `cut` drops every connection and refuses new ones. */
+/**
+ * Forwards to the server `url` names. `cut` drops every connection and refuses new ones.
+ * `hang` keeps them all open and carries nothing, which is what a frozen server or a lost
+ * route looks like; `answerNew` leaves those as they are and serves the ones made after.
+ */
 async function proxyTo(url: string) {
   const { port: targetPort, hostname } = new URL(url);
   const sockets = new Set<Socket>();
+  let silent = false;
   const server = createServer((client) => {
     const upstream = connect(Number(targetPort), hostname);
     client.pipe(upstream);
@@ -59,6 +65,7 @@ async function proxyTo(url: string) {
         sockets.delete(socket);
         other.destroy();
       });
+      if (silent) socket.pause();
     }
   });
   const port = await listen(server, 0);
@@ -71,6 +78,13 @@ async function proxyTo(url: string) {
       for (const socket of sockets) socket.destroy();
     },
     restore: () => listen(server, port),
+    hang: () => {
+      silent = true;
+      for (const socket of sockets) socket.pause();
+    },
+    answerNew: () => {
+      silent = false;
+    },
   };
 }
 
@@ -182,17 +196,24 @@ const ask = (
   path: string,
   body?: unknown,
   method = body === undefined ? 'GET' : 'POST',
+  timeoutMs = 5000,
 ) =>
   fetch(`${service.base}${path}`, {
     method,
     headers: { authorization: bearer(owner), 'content-type': 'application/json' },
     body: body === undefined ? null : JSON.stringify(body),
-    signal: AbortSignal.timeout(5000),
+    signal: AbortSignal.timeout(timeoutMs),
   });
 
 /** A wrong password: 400 when it could be checked. */
-const signIn = (service: Service) =>
-  ask(service, '/auth/sign-in', { email: owner.email, password: 'not the password' });
+const signIn = (service: Service, timeoutMs?: number) =>
+  ask(
+    service,
+    '/auth/sign-in',
+    { email: owner.email, password: 'not the password' },
+    'POST',
+    timeoutMs,
+  );
 
 const stored = async (): Promise<number> => {
   const [row] = await harness.db.$queryRaw<{ n: number }[]>`
@@ -322,6 +343,45 @@ describe('Postgres or Redis goes away', () => {
     expect(await read()).toBe(200);
     expect((await signIn(api)).status).toBe(400);
     expect(await stop(api)).toBe(0);
+  });
+
+  it('the API gives up on a Postgres that stopped answering, and recovers by itself', async () => {
+    const api = await start('api');
+    const dashboards = `/workspaces/${ws.slug}/dashboards`;
+    await ask(api, dashboards);
+    postgres.hang();
+    try {
+      const refused = await Promise.all([
+        signIn(api, 15_000),
+        ask(api, dashboards, undefined, 'GET', 15_000),
+      ]);
+      expect(refused.map((r) => r.status)).toEqual([503, 503]);
+      expect(await refused[0]!.json()).toMatchObject({ code: 'UNAVAILABLE' });
+    } finally {
+      postgres.answerNew();
+    }
+    expect((await signIn(api)).status).toBe(400);
+    expect((await ask(api, dashboards)).status).toBe(200);
+    expect(await stop(api)).toBe(0);
+  });
+
+  it('a connection that fell silent inside a transaction is not used again', async () => {
+    const one = new URL(postgres.url);
+    one.searchParams.set('connection_limit', '1');
+    const db = createPrismaClient({ url: one.toString(), queryTimeoutMs: 1000 });
+    try {
+      const cut = db.$transaction(async (tx) => {
+        await tx.$queryRaw`SELECT 1`;
+        postgres.hang();
+        await tx.$queryRaw`SELECT 1`;
+      });
+      expect(isDatabaseUnavailable(await cut.catch((error: unknown) => error))).toBe(true);
+      postgres.answerNew();
+      expect(await db.$queryRaw`SELECT 1 AS n`).toEqual([{ n: 1 }]);
+    } finally {
+      postgres.answerNew();
+      await db.$disconnect();
+    }
   });
 
   it('without Redis dashboards still load, and nobody can guess passwords', async () => {
